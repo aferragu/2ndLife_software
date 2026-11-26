@@ -13,7 +13,6 @@ Estado: **propuesta**. El firmware todavía no la implementa; los nombres actual
 | `bms_` | BMS Pylontech, por CAN |
 | `inv_` | Inversor, mediciones propias (lado AC y DC) |
 | `grid_` | Inversor, mediciones del lado de la red |
-| `load_` | Inversor, mediciones del lado de la carga |
 | `env_` | Sensores del gabinete (DHT, alarma de gas) |
 | `sys_` | Estado del propio ESP32 |
 | `prot_` | Protecciones locales (sección 4 de arquitectura.md) |
@@ -31,21 +30,21 @@ La lectura de los equipos y la publicación a ThingsBoard corren a frecuencias d
 | Recepción BMS | continuo | Recibe los frames CAN a medida que llegan y actualiza el estado interno con hora de recepción |
 | Control del inversor | 1 s | Lee el estado del inversor, escribe límites de corriente, setpoint y pasamanos BMS → registros 6000 |
 | Sensores del gabinete | 3 s | Lee DHT y alarma de gas, evalúa protecciones y control térmico |
-| Lectura de mediciones del inversor | igual al de telemetría | Lee los bloques AC, DC, red y carga |
+| Lectura de mediciones del inversor | igual al de telemetría | Lee los bloques AC, DC y red |
 | **Telemetría** | `telemetry_period_ms` (20 s por defecto) | Publica las series de la sección 3 |
 | Atributos de cliente | por cambio | Publica los estados de la sección 4 cuando cambian, y todos al conectar |
 | Atributos compartidos | por cambio | ThingsBoard los envía cuando cambian; el ESP32 los pide todos al conectar |
 
 ## 3. Telemetría
 
-Se publica un mensaje por grupo en cada período: BMS, inversor (incluye red y carga) y gabinete.
+Se publica un mensaje por grupo en cada período: BMS, inversor (incluye red) y gabinete.
 
 ### 3.1 BMS
 
 | Key | Unidad | Fuente | Descripción | Opcional |
 | --- | --- | --- | --- | --- |
 | `bms_voltage_v` | V | CAN 0x4210 | Tensión del pack | |
-| `bms_current_a` | A | CAN 0x4210 | Corriente del pack (signo *a confirmar* con el equipo) | |
+| `bms_current_a` | A | CAN 0x4210 | Corriente del pack (convención de signo *a discutir*) | |
 | `bms_soc_pct` | % | CAN 0x4210 | Estado de carga | |
 | `bms_soh_pct` | % | CAN 0x4210 | Estado de salud | |
 | `bms_temp_avg_c` | °C | CAN 0x4210 | Temperatura promedio | |
@@ -88,15 +87,9 @@ Se publica un mensaje por grupo en cada período: BMS, inversor (incluye red y c
 | `grid_i_a`, `grid_i_b`, `grid_i_c` | A | Reg. 174–176 | Corrientes de fase de red | |
 | `grid_p_kw` | kW | Reg. 192 | Potencia intercambiada con la red | |
 
-### 3.4 Carga
+No hay mediciones del lado de la carga: los registros 200–214 son del protocolo V3, que no se usa.
 
-| Key | Unidad | Fuente | Descripción | Opcional |
-| --- | --- | --- | --- | --- |
-| `load_p_kw` | kW | Reg. 213 | Potencia activa total de la carga (cargador) | *A confirmar*: requiere protocolo V3 del inversor |
-| `load_p_a_kw`, `load_p_b_kw`, `load_p_c_kw` | kW | Reg. 207–209 | Potencia por fase de la carga | Sí |
-| `load_s_kva` | kVA | Reg. 214 | Potencia aparente total de la carga | Sí |
-
-### 3.5 Gabinete
+### 3.4 Gabinete
 
 | Key | Unidad | Fuente | Descripción | Opcional |
 | --- | --- | --- | --- | --- |
@@ -203,12 +196,12 @@ Límite de ThingsBoard Cloud por dispositivo: 15.000 data points de telemetría 
 
 | Configuración | Keys | Período 20 s | Período 10 s |
 | --- | --- | --- | --- |
-| Solo campos obligatorios | 30 | 5.400 | 10.800 |
-| Con todos los opcionales | 50 | 9.000 | 18.000 (supera el límite) |
+| Solo campos obligatorios | 29 | 5.220 | 10.440 |
+| Con todos los opcionales | 45 | 8.100 | 16.200 (supera el límite) |
 
 Se publican 3 mensajes por período: unos 540 mensajes por hora a 20 s.
 
-Regla: con todos los opcionales habilitados, el período no puede bajar de 12 s (solo con los obligatorios, de 7,2 s); conviene dejar margen sobre esos valores. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
+Regla: con todos los opcionales habilitados, el período no puede bajar de 10,8 s (solo con los obligatorios, de 7 s); conviene dejar margen sobre esos valores. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
 
 ## 8. Migración desde el firmware actual
 
@@ -239,4 +232,4 @@ Regla: con todos los opcionales habilitados, el período no puede bajar de 12 s 
 
 ### 8.4 Dashboards
 
-Se rehacen contra esta lista. Las keys que usan hoy y que no existen en el firmware (`bms_status`, `bms_temperature_c`, `off_grid`, `p_in`, `standby`, `load_p_k`, `load_p_kw`) quedan cubiertas así: `bms_status` y `off_grid` son atributos de cliente, `bms_temperature_c` es `bms_temp_avg_c`, `standby` se descarta, `load_p_kw` depende del protocolo V3, y `p_in` y `load_p_k` no tienen equivalente.
+Se rehacen contra esta lista. Las keys que usan hoy y que no existen en el firmware (`bms_status`, `bms_temperature_c`, `off_grid`, `p_in`, `standby`, `load_p_k`, `load_p_kw`) quedan cubiertas así: `bms_status` y `off_grid` son atributos de cliente, `bms_temperature_c` es `bms_temp_avg_c`, `standby` se descarta, y `p_in`, `load_p_k` y `load_p_kw` no tienen equivalente (no se usa el protocolo V3, que es el que tiene las mediciones de la carga).
