@@ -35,7 +35,7 @@ flowchart LR
 | Pasamanos BMS → inversor (registros 6000) | ESP32 | El inversor exige el dato cada pocos segundos |
 | Saturación de comandos contra límites del BMS | ESP32 | Nunca se escribe más corriente que la que informa el BMS |
 | Detección de falta de red y pase a isla | ESP32 | Autónomo; se reporta con el atributo `off_grid` |
-| Protecciones (térmica, gas, dato del BMS inválido) | ESP32 | Prioridad sobre cualquier comando de la nube. *Detalle pendiente (sección 4)* |
+| Protecciones (térmica, gas, dato del BMS inválido) | ESP32 | Prioridad sobre cualquier comando de la nube (sección 4) |
 | Control de ventiladores y placas calefactoras | ESP32 | Umbrales configurables desde ThingsBoard |
 | Modo seguro ante pérdida de ThingsBoard | ESP32 + ThingsBoard | Ver sección 3.2 |
 | Histórico, dashboards, alarmas a operadores | ThingsBoard | |
@@ -140,7 +140,13 @@ Problemas:
 
 ## 5. Modelo de estados
 
-*Pendiente.*
+El modelo completo está en [estados.md](estados.md).
+
+Decisiones:
+
+- En lugar de una máquina de estados única hay cuatro independientes: conectividad con ThingsBoard, red, protecciones y térmica.
+- Un resolvedor, que corre en cada ciclo de control, combina sus estados y calcula cada salida (encendido, setpoint de red, límites de corriente, pasamanos, relés) en un solo lugar y con prioridad fija.
+- Ante la pérdida de comunicación con el inversor, o si se cuelga el ESP32, se usan los timeouts propios del inversor (EMS y BMS) y el watchdog de hardware del ESP32. El cargador no tiene bypass, así que en ese caso se corta la carga del vehículo, y se acepta.
 
 ## 6. Contrato con ThingsBoard
 

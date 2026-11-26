@@ -168,6 +168,7 @@ Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c` y `heat_en
 | `cloud_timeout_ms` | ms | *a definir* | | Tiempo sin ThingsBoard para entrar en modo seguro |
 | `sensor_fail_count` | n | *a definir* | | Lecturas fallidas seguidas para marcar un sensor como caído |
 | `thermal_rearm_ms` | ms | *a definir* | | Tiempo mínimo antes de rearmar el apagado crítico |
+| `offgrid_confirm_ms` | ms | *a definir con Sebastián* | | Tiempo con o sin red antes de cambiar de estado (estados.md, 2.2) |
 
 ### 5.4 Configuración del inversor
 
@@ -181,6 +182,9 @@ Se escriben al arrancar y cuando cambian.
 | `inv_cfg_leakage_detect` | 795 | 0 | Detección de fuga |
 | `inv_cfg_anti_backflow` | 873 | 1 | Anti-reflujo hacia la red |
 | `inv_cfg_grid_sched_mode` | 758 | 0 | Modo de despacho de red |
+| `inv_cfg_ems_timeout_ms` | 331 | *a definir* | Tiempo sin escrituras del EMS para que el inversor actúe solo (el registro va en 0,1 s) |
+| `inv_cfg_ems_timeout_action` | 339 | 1 | Acción al vencer el timeout de EMS: 0 standby, 1 apagado. Cualquiera de las dos corta la carga del vehículo |
+| `inv_cfg_bms_timeout_s` | 324 | 10 | Tiempo sin datos en los registros 6000 para que el inversor deje de usar la batería |
 
 ## 6. RPC (ThingsBoard → ESP32)
 
