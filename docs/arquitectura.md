@@ -144,7 +144,16 @@ Problemas:
 
 ## 6. Contrato con ThingsBoard
 
-*Pendiente.* Keys de telemetría, atributos de cliente, atributos compartidos (con rangos válidos) y presupuesto de data points.
+El contrato completo (telemetría, atributos de cliente, atributos compartidos, RPC y presupuesto de data points) está en [telemetria.md](telemetria.md).
+
+Decisiones:
+
+- Las keys llevan prefijo por fuente y sufijo por unidad, para evitar colisiones y que firmware, dashboards y reglas usen una única lista.
+- La lectura de los equipos y la publicación a ThingsBoard corren a frecuencias distintas: el control del inversor y el pasamanos BMS → inversor corren cada 1 s, y la telemetría cada `telemetry_period_ms` (20 s por defecto).
+- Los estados se publican como atributos de cliente, solo cuando cambian.
+- Los atributos compartidos se guardan en flash y se validan contra un rango.
+- Los rearmes manuales se hacen por RPC.
+- Los dashboards se rehacen contra el contrato.
 
 ## 7. Estructura del firmware
 
