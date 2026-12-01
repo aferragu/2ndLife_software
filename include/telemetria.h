@@ -4,6 +4,7 @@
 #include <Arduino.h> // Necesario para tipos estándar como String, uint32_t, etc.
 #include "bms_parser.h" // Se incluye para poder conocer el tipo BmsData
 #include "inverter_parser.h"
+#include <string>
 
 // ---------------------------------------------------------------------------
 // Intervals
