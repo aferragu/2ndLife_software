@@ -3,9 +3,8 @@
 // config.h — Parámetros configurables del sistema
 // =============================================================================
 
-// WiFi — credenciales en credentials.h
-// Comente esto del credentials porque me estaba dando error, despues se lo pregunto bien a Andres.
-//#include "credentials.h"  // nunca subir al repo — ver credentials.h.example
+// WiFi y ThingsBoard: las credenciales van en include/credentials.h, que no se
+// sube al repositorio. Se crea copiando include/credentials.example.h.
 
 // ThingsBoard
 #define TB_HOST          "thingsboard.cloud"
