@@ -1,0 +1,253 @@
+# Firmware del ESP32
+
+Cómo se organiza el firmware y en qué orden se programa. Implementa lo definido en [arquitectura.md](arquitectura.md), [estados.md](estados.md) y [telemetria.md](telemetria.md).
+
+Estado: **propuesta**. Mantiene el modelo de un único `loop()` de Arduino y las librerías actuales; cambia cómo se reparte el trabajo dentro del lazo.
+
+## 1. Principios
+
+1. **Ninguna vuelta del lazo espera más de lo necesario.** El problema del código actual no es el `loop()` único sino que en una misma vuelta se encadenan varias esperas (lecturas Modbus a un equipo que no responde, espera de frames CAN). Se acota lo que puede demorar cada vuelta.
+2. **Un dueño por recurso.** Cada periférico (CAN, RS485 del inversor, RS485 del gas, MQTT, relés, pantalla) se maneja desde un solo módulo.
+3. **La lógica es código puro.** Parsers, máquinas de estados, protecciones y resolvedor son funciones sin acceso a hardware: reciben datos y devuelven resultados. Se prueban en la PC, sin el equipo.
+4. **Todo dato lleva su hora.** Cada lectura se guarda con el instante en que llegó; la validez se decide comparando contra los timeouts (arquitectura.md, principio 2).
+5. **Una sola tabla de parámetros.** Los atributos compartidos (nombre, default, rango, persistencia) se definen una vez y de ahí salen la validación, el guardado en flash y el pedido a ThingsBoard.
+6. **Solo herramientas conocidas.** Arduino, un único `loop()`, y las librerías que ya se usan (ModbusMaster, autowp-mcp2515, PubSubClient, ArduinoJson, Adafruit ST7735), sin modificarlas.
+
+## 2. El lazo principal
+
+Cada vuelta del `loop()` hace, en este orden:
+
+| Paso | Qué hace | Puede demorar |
+| --- | --- | --- |
+| 1. CAN | Lee los frames que haya en el MCP2515 hasta vaciarlo y actualiza el estado del BMS | No |
+| 2. Control | Si pasó 1 s desde la última vez: máquinas A–E, protecciones y resolvedor; actualiza relés | No |
+| 3. Modbus | **Una sola** transacción con el inversor o con la alarma de gas, la siguiente de la agenda (sección 3) | Sí: hasta el timeout de ModbusMaster (2 s) si el equipo no responde |
+| 4. DHT | Si pasaron 3 s: lectura | Poco (decenas de ms) |
+| 5. Red | `mqtt.loop()`; si toca, publicar telemetría o atributos cambiados; si no hay conexión y toca, un intento de reconexión | Acotado: ver abajo |
+| 6. Pantalla | Si pasó 1 s: redibujar solo lo que cambió | Poco |
+
+**Una sola espera por vuelta.** En una vuelta en la que se intenta reconectar MQTT no se hace la transacción Modbus (paso 3), y viceversa. Así las dos esperas posibles nunca se suman.
+
+**Peor caso de una vuelta: 3 s.** Es el requisito que se fija:
+
+- Transacción Modbus sin respuesta: 2 s (timeout de ModbusMaster).
+- Intento de reconexión MQTT: acotado con `setSocketTimeout` y el timeout de conexión TCP en 2 s, usando la IP del servidor ya resuelta para no esperar al DNS. *A medir en el banco.*
+
+En operación normal una vuelta dura decenas de milisegundos y el control corre cada 1 s. En el peor caso corre cada 3 s, con margen frente a `bms_timeout_ms` (5 s) y a los demás tiempos de las protecciones.
+
+**Costo aceptado: frames CAN perdidos.** El MCP2515 guarda solo dos frames. Durante una vuelta larga, los que llegan de más se pierden. Como el BMS transmite continuamente, en las vueltas siguientes se recuperan todos los tipos de frame. Por eso el peor caso de una vuelta tiene que quedar bien por debajo de `bms_timeout_ms`: si no, el dato del BMS se daría por inválido sin estarlo.
+
+```mermaid
+flowchart LR
+    CAN[1. CAN] --> CTL[2. Control]
+    CTL --> MB[3. Una transacción Modbus]
+    MB --> DHT[4. DHT]
+    DHT --> NET[5. Red]
+    NET --> TFT[6. Pantalla]
+    TFT --> CAN
+```
+
+## 3. Agenda de Modbus
+
+Las transacciones con el inversor y con la alarma de gas no se hacen todas juntas: van a una agenda y se ejecuta una por vuelta. Así, un equipo que no responde demora una vuelta, no todas las lecturas pendientes.
+
+**Inversor** (cada 1 s, en este orden de prioridad):
+
+1. Escrituras del resolvedor **que cambiaron**: encendido (650/651), setpoint (353), límites de corriente (763, 764), pasamanos (registros 6000).
+2. Lectura de los registros 32 y 52.
+3. Refresco de las escrituras que no cambiaron, repartido para que cada registro se reescriba al menos cada 5 s.
+4. Cada `telemetry_period_ms`: lecturas de mediciones (bloques AC, DC, red).
+5. Al arrancar y cuando cambian: escritura de la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
+
+El inversor solo acepta escrituras de a un registro (función 0x06), así que no se pueden agrupar. Hoy el código escribe unos 18 registros por segundo; escribir solo lo que cambia y refrescar el resto cada 5 s baja eso a unas pocas transacciones por segundo. El refresco cada 5 s mantiene los registros 6000 bien dentro del timeout de BMS del inversor (10 s) y las escrituras en general dentro del timeout de EMS (30 s).
+
+**Alarma de gas** (cada 3 s): una lectura.
+
+**Equipo que no responde.** Después de 3 fallas seguidas, el equipo pasa a "caído" y se le agenda menos, para no repetir esperas de 2 s:
+
+- **Alarma de gas caída:** un intento cada 30 s.
+- **Inversor caído:** un intento por ciclo de 1 s (la escritura más prioritaria pendiente, o la lectura del registro 32 si no hay ninguna), y se suspenden las mediciones. No se espacia más porque, si la falla fue transitoria, el inversor tiene que volver a recibir escrituras antes de que venzan sus propios timeouts (10 s del de BMS). Con el inversor caído, una de cada pocas vueltas espera 2 s; el resto sigue rápido.
+
+Esto evita los bloqueos repetidos sin cambiar el timeout de la librería.
+
+**Salidas con vencimiento.** Las escrituras del resolvedor solo se envían si se calcularon hace menos de 3 s. Si el control dejara de correr, el inversor no recibe escrituras y dispara su propio timeout de EMS (estados.md, 4.3).
+
+## 4. Estado del sistema
+
+Una estructura global (`SystemState`) reúne todo lo que los módulos comparten. Como hay un solo lazo, no hace falta protegerla contra accesos simultáneos. Cada módulo escribe solo su sección:
+
+| Sección | La escribe | Contenido |
+| --- | --- | --- |
+| `bms` | CAN | Último dato de cada frame, con hora de recepción |
+| `inverter` | Modbus | Registros 32 y 52, mediciones, contador de fallas, con hora |
+| `env` | DHT y Modbus | DHT y alarma de gas, con hora y contador de fallas |
+| `cloud` | Red | Conectado o no, hora de la última conexión |
+| `params` | Red | Parámetros vigentes, ya validados |
+| `machines` | Control | Estado de las máquinas A–E y de cada protección |
+| `outputs` | Control | Salidas del resolvedor, con hora |
+
+## 5. Estructura de directorios
+
+```
+src/
+  main.cpp              setup() y loop() de la sección 2, nada más
+  app/
+    state.*             SystemState (sección 4)
+    params.*            Tabla de parámetros, validación, flash (sección 6)
+    modbus_agenda.*     Agenda y manejo de equipos caídos (sección 3)
+  logic/                Código puro, probado en la PC
+    bms_parser.*        Frames CAN → datos del BMS
+    inverter_parser.*   Registros → datos del inversor
+    gas_parser.*        Registros → alarma de gas
+    machines.*          Máquinas A–E (estados.md)
+    protections.*       Protecciones (arquitectura.md, 4.2)
+    resolver.*          Salidas a partir de máquinas y protecciones
+    telemetry_map.*     Estado → keys de telemetría y atributos (telemetria.md)
+  drivers/              Solo hardware, sin decisiones
+    can_mcp2515.*
+    inverter_io.*       Lecturas y escrituras de registros con ModbusMaster
+    gas_io.*
+    dht_io.*
+    relays.*
+    display.*           Pantalla TFT
+  net/
+    mqtt_client.*       Conexión y reconexión con espera creciente
+    attributes.*        Atributos compartidos entrantes, atributos de cliente salientes
+    rpc.*               reset_protection
+include/
+  pins.h                Pines (sección 9)
+  credentials.example.h Plantilla; credentials.h queda fuera del repositorio
+test/
+  native/               Pruebas en la PC (Unity)
+  hil/                  Pruebas con hardware
+```
+
+Regla de dependencias: `logic/` no incluye nada de `drivers/`, `net/` ni Arduino; `drivers/` no toma decisiones; `main.cpp` solo ordena las llamadas.
+
+## 6. Parámetros
+
+Una tabla en `app/params.cpp` define cada atributo compartido de telemetria.md, sección 5:
+
+| Campo | Ejemplo |
+| --- | --- |
+| Key | `safe_limit_power` |
+| Tipo | float |
+| Default | 35 |
+| Mínimo / máximo | 0 / 60 |
+| Se guarda en flash | sí |
+
+Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`, `soc_min_pct < soc_min_offgrid_pct`, `bms_timeout_ms < inv_cfg_bms_timeout_s`).
+
+**Al arrancar:** se cargan los valores de flash (NVS, con la librería `Preferences` de Arduino); si una key no está o está fuera de rango, se usa el default.
+
+**Al recibir un atributo:** se valida tipo, rango y coherencia. Si pasa, se aplica y se guarda en flash solo si cambió. Si no pasa, se descarta y se publica `sys_config_rejected`. Del mismo listado sale la lista de keys que se piden a ThingsBoard al conectar.
+
+## 7. Drivers
+
+**CAN (BMS).**
+- Se leen frames hasta vaciar los dos buffers de recepción del MCP2515 en cada vuelta, sin esperar a que lleguen (reemplaza la espera de 1,5 s de hoy y corrige la pérdida de frames).
+- Se aplica la máscara de dirección a los IDs (`0x4210 + dirección`).
+- Se corrigen los errores de parseo conocidos (`balance_charge_request`, `discharge_forbidden`).
+- El pedido `0x4200` se reenvía periódicamente si el BMS lo necesita (*a verificar*).
+
+**Modbus (inversor y gas).** ModbusMaster sin cambios, cada equipo en su puerto. El manejo de equipos caídos está en la agenda (sección 3).
+
+**DHT.** Lectura cada 3 s. Una lectura NaN cuenta como falla.
+
+**Relés.** Solo los maneja el control. El relé de placas calefactoras no se configura (sección 9).
+
+**Pantalla.** Se redibuja cada 1 s y solo lo que cambió, para no ocupar el lazo. Contenido *a definir* (por ejemplo: estado de red, SOC, potencias, protección activa). El MCP2515 y la pantalla comparten el bus SPI con distinto CS; como los usa el mismo lazo, nunca acceden a la vez.
+
+## 8. Red
+
+- **Conexión:** WiFi con reconexión automática; MQTT con reconexión con espera creciente (5 s, 10 s, … hasta 60 s) y `setSocketTimeout` corto, para que un intento no demore la vuelta más de un par de segundos.
+- **Al conectar:** suscripción a atributos compartidos y RPC, pedido de todos los atributos, publicación de todos los atributos de cliente.
+- **Telemetría:** cada `telemetry_period_ms`, tres mensajes (BMS, inversor y red, gabinete), armados por `telemetry_map` con las keys de telemetria.md. Los opcionales se habilitan con una opción de compilación.
+- **Atributos de cliente:** se compara contra lo último publicado y solo se envían los que cambiaron.
+- **RPC:** `reset_protection` lo resuelve el control, que decide si rearma; la respuesta vuelve por MQTT.
+
+## 9. Pines
+
+| Función | Pin actual | Propuesta | Motivo |
+| --- | --- | --- | --- |
+| RS485 inversor TX / RX / DE-RE | 17 / 16 / 4 | Sin cambios | |
+| RS485 gas TX / RX / DE-RE | 27 / 26 / 25 | Sin cambios | |
+| CAN CS / INT | 15 / 22 | Sin cambios | GPIO 15 es pin de *strapping*; *verificar* que el módulo no afecte el arranque |
+| SPI (CAN y pantalla) SCK / MISO / MOSI | 18 / 19 / 23 | Sin cambios | |
+| DHT | 33 | Sin cambios | |
+| Relé ventiladores | 14 | Sin cambios | Puede dar un pulso al arrancar; aceptable |
+| Relé placas | 12 | Desconectar | Pin de *strapping*: si queda en alto al arrancar, el ESP32 no bootea. Sin heating por ahora |
+| LED | 2 | Sin cambios | Es el LED de la placa |
+| Pantalla CS | 5 | Sin cambios | |
+| Pantalla DC | 2 | **21** | Chocaba con el LED |
+| Pantalla RST | 4 | **32**, o a 3,3 V | Chocaba con el DE-RE del inversor: cada respuesta Modbus reseteaba la pantalla |
+
+Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*. Conectar el reset a 3,3 V también funciona: la librería de Adafruit acepta trabajar sin pin de reset.
+
+## 10. Arranque y watchdog
+
+1. Cargar parámetros de flash.
+2. Inicializar drivers y pantalla.
+3. Entrar al lazo. La máquina A empieza en ARRANQUE (modo seguro), así que el ESP32 nunca opera con valores sin validar.
+4. Cuando el inversor responde por primera vez, la agenda escribe la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
+5. Cuando llegan los atributos de ThingsBoard, la máquina A pasa a CONECTADO.
+
+**Watchdog.** `enableLoopWDT()` de Arduino en `setup()`: si una vuelta del `loop()` tarda más que el timeout del watchdog, el ESP32 se reinicia. Con el peor caso de 3 s por vuelta, un timeout de 10 s no se dispara en operación normal. Un reinicio tarda bastante menos que el timeout de EMS del inversor (30 s), así que no lo apaga.
+
+**Modo de prueba (`DRY_RUN`).** Opción de compilación en la que el resolvedor calcula todo y lo publica (por serie y como atributo de cliente), pero la agenda no agenda escrituras. Permite verificar en el equipo real que el firmware decidiría lo correcto antes de dejarlo actuar.
+
+## 11. Pruebas
+
+| Nivel | Qué cubre | Cómo |
+| --- | --- | --- |
+| Unitarias (`test/native`) | Parsers, parámetros, máquinas, protecciones, resolvedor, mapa de telemetría | Entorno `native` de PlatformIO con Unity, en la PC. Escenarios tabulados: sin nube, isla, BMS inválido, temperatura crítica, gas, SOC bajo en isla, DHT caído, y sus combinaciones |
+| Con hardware (`test/hil`) | Cada driver contra el equipo real | Un entorno por periférico: CAN, inversor, gas, DHT, relés, pantalla, MQTT. Reemplazan a los 17 tests actuales |
+| Integración | Firmware completo en `DRY_RUN` y luego actuando | En el banco, con la lista de verificaciones de la sección 13 |
+
+Entornos de PlatformIO resultantes: `esp32` (firmware), `native` (pruebas en la PC) y los `hil_*`. Integración continua en GitHub Actions: compilar `esp32` y correr `native` en cada PR.
+
+## 12. Qué se reutiliza
+
+| Código actual | Destino |
+| --- | --- |
+| `bms_parser`, `inverter_parser`, `gas_parser` | `logic/`, con las correcciones de la sección 7 y pruebas unitarias |
+| Mapa de registros (`inverter.h`, `inverter_scales.h`) | `drivers/inverter_io` |
+| `bms_can.cpp` | Base de `drivers/can_mcp2515`, con el drenado de buffers |
+| `gas_alarm.cpp`, `dht_sensor.cpp` | Base de `drivers/gas_io` y `drivers/dht_io` |
+| `cooling_control.cpp` | Referencia para la máquina D; se reescribe como código puro |
+| `thermal_control.cpp`, `telemetria.cpp`, `main.cpp` | Se reemplazan |
+| `test/test_leer_registros` | Se conserva como herramienta de diagnóstico |
+
+## 13. Plan de trabajo
+
+Cada etapa es un PR que se puede probar por sí mismo.
+
+| Etapa | Contenido | Listo cuando |
+| --- | --- | --- |
+| **0. Orden** | Sacar `credentials.h` del repositorio (y rotar las credenciales), plantilla `credentials.example.h`, compilación en GitHub Actions | El repositorio no tiene secretos y cada PR compila |
+| **1. Esqueleto** | Directorios, `SystemState`, `params` con flash y validación, entorno `native`, parsers movidos y corregidos con pruebas | Las pruebas de parsers y parámetros pasan en la PC |
+| **2. Lectura** | Lazo de la sección 2 con CAN, agenda de Modbus (solo lecturas), DHT, gas y watchdog; pines de la pantalla corregidos; medición de la duración de cada vuelta | En el banco, el estado se llena con datos frescos y válidos, y desconectar un periférico no hace que una vuelta supere 3 s |
+| **3. Red** | Telemetría con las keys nuevas, atributos de cliente por cambio, atributos compartidos validados, RPC | En ThingsBoard llegan las keys del contrato, dentro del presupuesto, y un valor fuera de rango se rechaza |
+| **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; control en `DRY_RUN` | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
+| **5. Control activo** | Escrituras de la agenda, configuración del inversor, relés | Las verificaciones de equipo (lista abajo) están hechas |
+| **6. Pantalla** | Contenido de la pantalla | Muestra el estado sin afectar el lazo |
+| **7. ThingsBoard** | Reglas R1–R7 y dashboards de thingsboard.md | En paralelo con las etapas 3 a 5 |
+
+**Verificaciones de equipo (etapa 5)**, tomadas de los puntos *a verificar* de los demás documentos:
+
+- [ ] El inversor respeta el límite de carga del registro 764.
+- [ ] El inversor acepta los valores escritos en 6005 y 6006.
+- [ ] Sentido del bit 13 del registro 52 (cortando la red).
+- [ ] El inversor vuelve a encender con 650 tras un apagado por timeout de EMS.
+- [ ] Comportamiento del cargador e inversor al pasar a isla y ante una demanda mayor que la que permite la batería.
+- [ ] El BMS necesita o no el pedido `0x4200` periódico, y con qué dirección responde.
+- [ ] Convención de signo de `bms_current_a`.
+- [ ] El pin de CS del CAN (GPIO 15) no afecta el arranque.
+- [ ] Peor caso de una vuelta del lazo por debajo de 3 s: inversor desconectado, alarma de gas desconectada y sin internet, a la vez.
+- [ ] Tiempo de respuesta del inversor por transacción, para confirmar cuántas escrituras entran en un ciclo de 1 s.
+- [ ] Gas: riesgo de chispa de ventiladores y relés.
+
+## 14. Mejoras futuras
+
+- **Tareas de FreeRTOS.** Separar el control de las operaciones que pueden demorar en tareas independientes garantizaría el ciclo de 1 s exacto. Se descartó por ahora para no sumar una herramienta que el equipo no conoce; la separación entre `logic/` y `drivers/` deja el código listo para ese cambio si hiciera falta.
+- **Timeout de Modbus más corto.** ModbusMaster fija el timeout en 2 s. Bajarlo (copiando la librería o cambiándola) reduciría el peor caso de una vuelta; hoy lo cubre la agenda con equipos caídos.
