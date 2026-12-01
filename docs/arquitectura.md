@@ -1,6 +1,6 @@
 # Arquitectura del sistema 2ndLife
 
-Documento vivo. Cada sección registra decisiones tomadas; lo que está marcado como *pendiente* todavía no se discutió.
+Documento vivo. Cada sección registra decisiones tomadas; lo marcado como *a definir*, *a discutir* o *a verificar* sigue abierto. La estructura interna del firmware se documentará junto con su implementación.
 
 ## 1. Contexto y actores
 
@@ -151,7 +151,3 @@ Decisiones:
 - Los atributos compartidos se guardan en flash y se validan contra rangos fijos en el firmware.
 - Los rearmes manuales se hacen por RPC.
 - Los dashboards se rehacen contra el contrato.
-
-## 7. Estructura del firmware
-
-*Pendiente.*
