@@ -1,0 +1,171 @@
+# ThingsBoard
+
+Qué tiene que hacer ThingsBoard: configuración del dispositivo, cadenas de reglas y dashboards. Complementa [arquitectura.md](arquitectura.md) (responsabilidades), [estados.md](estados.md) (lo que hace el ESP32) y [telemetria.md](telemetria.md) (las keys).
+
+Estado: **propuesta**. Las reglas actuales de ThingsBoard no siguen todavía este documento, salvo el envío de potencia a EveMove, que ya existe.
+
+## 1. Responsabilidades
+
+ThingsBoard es dueño de la **estrategia**: decide cuánta potencia se toma de la red, con qué corriente se carga la batería y cuánto puede consumir el cargador. El ESP32 aplica esas decisiones, las satura contra los límites físicos y se protege solo cuando no hay conexión (arquitectura.md, sección 4).
+
+Cualquier valor que ThingsBoard mande puede ser rechazado por el ESP32 si está fuera de rango; el rechazo llega en `sys_config_rejected` (regla R7).
+
+## 2. Configuración del dispositivo
+
+### 2.1 Atributos de servidor
+
+Parámetros que solo usan las reglas; el ESP32 no los ve.
+
+| Atributo | Default | Uso |
+| --- | --- | --- |
+| `inactivityTimeout` | *a definir* (ms) | Tiempo sin actividad para marcar el dispositivo como inactivo (R1). El default de la plataforma es 600 s, demasiado para el modo seguro |
+| `V1` | 3,20 V | Rampa de carga: tensión de celda donde empieza a bajar la corriente (R5). *A revisar* |
+| `V2` | 3,40 V | Rampa de carga: tensión de celda donde la corriente llega a `I_MIN` (R5). *A revisar* |
+| `I_MAX` | 25 A | Rampa de carga: corriente por debajo de `V1` (R5) |
+| `I_MIN` | 1 A | Rampa de carga: corriente por encima de `V2` (R5) |
+| `charge_current_deadband_a` | 1 A | Cambio mínimo de `charge_current_a` para reenviarlo al ESP32 (R5) |
+| `temp_high_evse_limit_kw` | *a definir* | Potencia máxima del cargador con temperatura alta (R3) |
+
+ThingsBoard mantiene además, automáticamente, `active`, `lastActivityTime` e `inactivityAlarmTime`.
+
+### 2.2 Atributos compartidos
+
+Los que lista [telemetria.md](telemetria.md), sección 5, con los valores acordados. Se editan desde el dashboard de configuración (sección 4.2). El widget de edición aplica los mismos rangos que el firmware, como primera barrera; la validación del ESP32 es la que manda.
+
+## 3. Cadenas de reglas
+
+| Regla | Disparo | Qué hace |
+| --- | --- | --- |
+| R1 | Inactividad / actividad del dispositivo | Modo seguro del cargador cuando se pierde el ESP32 |
+| R2 | Cambio de cualquier entrada de R3 | Recalcula el límite del cargador |
+| R3 | — | Cálculo del límite del cargador (nodo de script) |
+| R4 | Cambio del límite calculado | Envía el límite a EveMove |
+| R5 | Telemetría del BMS | Rampa de corriente de carga |
+| R6 | Cambio de `limit_power` | Estrategia de operación |
+| R7 | Atributos de cliente y telemetría | Alarmas |
+
+### R1 — Inactividad del ESP32
+
+Usa la detección de actividad de la plataforma: si pasa `inactivityTimeout` desde el `lastActivityTime` del dispositivo, ThingsBoard genera un evento de inactividad; cuando el dispositivo vuelve a enviar datos, un evento de actividad.
+
+- **Evento de inactividad:** marca el dispositivo como sin control (`evse_mode = SAFE`, atributo de servidor) y dispara R2. Crea la alarma `ESP32 inactivo` (crítica).
+- **Evento de actividad:** vuelve a `evse_mode = NORMAL`, dispara R2 y limpia la alarma.
+
+El ESP32 hace lo simétrico de su lado: sin ThingsBoard, toma de la red `safe_limit_power` (estados.md, máquina A).
+
+**Demora de detección:** hasta `inactivityTimeout` más el intervalo de revisión de la plataforma (60 s). Durante ese tiempo el cargador sigue con el último límite.
+
+**A decidir:** si red e internet se cortan a la vez, el ESP32 probablemente no llegue a publicar `off_grid = true`, y R3 usaría el límite con red (35 kW) en vez del de isla (25 kW). Mientras tanto, el límite local de descarga del ESP32 en isla acota el daño (arquitectura.md, sección 4.2).
+
+### R2 y R3 — Límite del cargador
+
+Un único nodo calcula el límite de potencia del cargador, `evse_limit_kw`, como el **mínimo** de los límites que aplican. Se recalcula cada vez que cambia alguna entrada: `evse_mode`, `off_grid`, `prot_temp_high`, `prot_soc_min_offgrid`, `limit_power` o los atributos compartidos de potencia segura. Es el equivalente del resolvedor del ESP32: una sola regla decide, con un orden fijo.
+
+| Condición | Límite del cargador |
+| --- | --- |
+| `prot_soc_min_offgrid = true` | 0 (el inversor está apagado; el cargador ya no tiene alimentación) |
+| `evse_mode = SAFE` y último `off_grid = true` | `safe_limit_power_offgrid` |
+| `evse_mode = SAFE` | `safe_limit_power` |
+| `off_grid = true` | `safe_limit_power_offgrid` |
+| `prot_temp_high = true` | `temp_high_evse_limit_kw` |
+| Operación normal | *A definir:* `limit_power` más la potencia que la batería puede aportar |
+
+**Operación normal, a definir.** La batería apoya a la red, así que el cargador puede consumir más que `limit_power`. Cuánto más depende de lo que la batería puede entregar en ese momento: entra `bms_max_discharge_a`, `bms_voltage_v`, `bms_soc_pct` y cuánto margen se quiere dejar. Mientras no se defina, el límite normal es `limit_power` (el cargador consume solo de la red).
+
+### R4 — Envío a EveMove
+
+Cuando cambia `evse_limit_kw`, lo envía a EveMove. Es la regla que ya existe; hay que conectarla a la salida de R3 en lugar del atributo que usa hoy (*nombre del atributo actual a confirmar*). Solo envía cuando el valor cambia.
+
+### R5 — Rampa de corriente de carga
+
+Calcula la corriente de carga de la batería en función de la tensión de la celda más alta y la envía al ESP32 como atributo compartido `charge_current_a`. Se evalúa con cada telemetría del BMS.
+
+Con `V = bms_cell_v_max`:
+
+| Condición | `charge_current_a` |
+| --- | --- |
+| `bms_soc_pct` = 100 | 0 |
+| `V ≤ V1` | `I_MAX` |
+| `V1 < V < V2` | `I_MAX × (V2 − V) / (V2 − V1)`, con un mínimo de `I_MIN` |
+| `V ≥ V2` | `I_MIN` |
+
+Es decir: carga a corriente plena hasta que la celda más alta llega a `V1`; entre `V1` y `V2` la corriente baja en línea recta; desde `V2`, un goteo de `I_MIN` hasta que el SOC llega a 100 %.
+
+Ejemplo con los valores por defecto: con la celda más alta en 3,30 V (a mitad de camino entre 3,20 y 3,40), la corriente es 25 × (3,40 − 3,30) / 0,20 = 12,5 A.
+
+Solo se reenvía si la diferencia con el último valor enviado supera `charge_current_deadband_a`, para no generar un atributo por cada telemetría. El ESP32 la satura con `bms_max_charge_a` y, sin conexión, mantiene el último valor recibido.
+
+*A revisar:* los Pylontech son LFP, con una meseta de tensión entre 3,2 y 3,35 V para la mayor parte del SOC. Con `V1` en 3,20 V la rampa empezaría con la batería todavía lejos de llena. Conviene fijar `V1` y `V2` con la hoja de datos.
+
+### R6 — Estrategia de operación
+
+`limit_power` (40 kW típico) se fija a mano desde el dashboard de configuración. Si más adelante se quiere variar en el tiempo (por ejemplo, según la tarifa horaria), esta es la regla donde iría. Cada cambio dispara R2.
+
+### R7 — Alarmas
+
+Se crean cuando la condición aparece y se limpian solas cuando desaparece.
+
+| Alarma | Condición | Severidad |
+| --- | --- | --- |
+| ESP32 inactivo | Evento de inactividad (R1) | Crítica |
+| Gas | `prot_gas = true` | Crítica |
+| Temperatura crítica | `prot_temp_critical = true` | Crítica |
+| SOC bajo en isla | `prot_soc_min_offgrid = true` | Mayor |
+| Temperatura alta | `prot_temp_high = true` | Mayor |
+| Sistema en isla | `off_grid = true` | Mayor |
+| Falla del inversor | `inv_fault = 1` | Mayor |
+| Falla del BMS | `bms_fault ≠ 0` o `bms_protection ≠ 0` | Mayor |
+| Sin comunicación con el inversor | `inv_comm_ok = false` | Mayor |
+| Dato del BMS inválido | `bms_data_ok = false` | Mayor |
+| SOC mínimo | `prot_soc_min = true` | Menor |
+| Modo seguro del ESP32 | `sys_safe_mode = true` con el dispositivo activo | Menor |
+| Sensor caído | `env_sensor_ok = false` o `gas_sensor_ok = false` | Menor |
+| Configuración rechazada | Cambio de `sys_config_rejected` | Advertencia |
+| Alarma del inversor o del BMS | `inv_alarm = 1` o `bms_alarm ≠ 0` | Advertencia |
+
+Las alarmas de gas y temperatura crítica no se limpian solas: el ESP32 mantiene el latch hasta el rearme manual por RPC (sección 4.2).
+
+## 4. Dashboards
+
+Dos dashboards, para separar quién mira de quién modifica: el de monitoreo es de solo lectura y el de configuración requiere permisos de administrador. Ambos se construyen exclusivamente con las keys de [telemetria.md](telemetria.md).
+
+### 4.1 Monitoreo
+
+| Panel | Contenido | Keys |
+| --- | --- | --- |
+| Estado general | Indicadores de estado | `active` (servidor), `off_grid`, `sys_safe_mode`, `bat_state`, `inv_running`, `inv_grid_tied`, `inv_shutdown`, `sys_thermal_state` |
+| Salud de las fuentes | Indicadores verde/rojo | `bms_data_ok`, `inv_comm_ok`, `env_sensor_ok`, `gas_sensor_ok` |
+| Protecciones | Indicadores | `prot_temp_high`, `prot_temp_critical`, `prot_gas`, `prot_soc_min`, `prot_soc_min_offgrid` |
+| Alarmas activas | Tabla de alarmas | Alarmas de R7 |
+| Potencias | Gráfico temporal | `grid_p_kw`, `inv_p_kw`, `inv_dc_p_kw`; referencias `limit_power` y `evse_limit_kw` |
+| Batería | Valores actuales | `bms_soc_pct`, `bms_soh_pct`, `bms_voltage_v`, `bms_current_a` |
+| Batería | Gráfico temporal | `bms_soc_pct`, `bms_current_a`, `bms_cell_v_max`, `bms_cell_v_min` |
+| Límites de corriente | Gráfico temporal | `charge_current_a` (pedida), `bms_max_charge_a`, `bms_max_discharge_a` |
+| Temperaturas | Gráfico temporal | `bms_temp_cell_max_c`, `bms_temp_cell_min_c`, `env_temp_c`; referencias `cool_on_c`, `cool_pot_c`, `cool_critical_c` |
+| Red | Gráfico temporal | `grid_v_a`, `grid_v_b`, `grid_v_c`, `grid_i_a`, `grid_i_b`, `grid_i_c`, `grid_freq_hz` |
+| Gabinete | Valores actuales | `env_temp_c`, `env_hum_pct` |
+| Diagnóstico | Valores actuales | `bms_fault`, `bms_alarm`, `bms_protection`, `inv_fault`, `inv_alarm`, `bms_charge_forbidden`, `bms_discharge_forbidden` |
+
+### 4.2 Configuración
+
+| Panel | Contenido |
+| --- | --- |
+| Operación | Edición de `limit_power`, `safe_limit_power`, `safe_limit_power_offgrid`, `soc_min_pct`, `soc_min_offgrid_pct`, `inv_max_discharge_a` |
+| Rampa de carga | Edición de `V1`, `V2`, `I_MAX`, `I_MIN`, `charge_current_deadband_a` (atributos de servidor) |
+| Térmicos | Edición de `cool_on_c`, `cool_off_c`, `cool_pot_c`, `cool_critical_c` |
+| Tiempos | Edición de `telemetry_period_ms` y los tiempos de la sección 5.3 de telemetria.md |
+| Inversor | Edición de los `inv_cfg_*` |
+| Rechazos | Último valor de `sys_config_rejected` |
+| Rearme | Botones RPC `reset_protection` para `thermal` y `gas`, con la respuesta del ESP32 |
+| Versiones | `sys_fw_version`, `inv_fw_version`, `bms_charge_cutoff_v`, `bms_discharge_cutoff_v` |
+
+Los dashboards actuales (carpeta `thingsboard/`) se reemplazan por estos.
+
+## 5. Pendientes
+
+- `inactivityTimeout`: valor a definir. Cuanto más bajo, antes se protege el cargador; no puede ser menor que el período de telemetría (20 s), porque entre publicaciones el dispositivo no muestra actividad.
+- Límite del cargador en operación normal (R3).
+- `temp_high_evse_limit_kw`.
+- Corte simultáneo de red e internet (R1).
+- Nombre del atributo que usa hoy la regla de EveMove (R4).
+- `V1` y `V2` según la hoja de datos de las celdas (R5).

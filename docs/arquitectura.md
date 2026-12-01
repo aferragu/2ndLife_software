@@ -141,7 +141,7 @@ Decisiones:
 
 ## 6. Contrato con ThingsBoard
 
-El contrato completo (telemetría, atributos de cliente, atributos compartidos, RPC y presupuesto de data points) está en [telemetria.md](telemetria.md).
+El contrato completo (telemetría, atributos de cliente, atributos compartidos, RPC y presupuesto de data points) está en [telemetria.md](telemetria.md). Lo que hace ThingsBoard con esos datos (configuración del dispositivo, cadenas de reglas, alarmas y dashboards) está en [thingsboard.md](thingsboard.md).
 
 Decisiones:
 
