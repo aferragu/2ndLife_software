@@ -37,6 +37,8 @@ enum class ParamId : uint8_t {
     OffgridConfirmMs,
     // Inverter configuration
     InvCfgThreePhaseMode,
+    InvCfgPvSwitch,
+    InvCfgDcdcSwitch,
     InvCfgLeakageDetect,
     InvCfgAntiBackflow,
     InvCfgGridSchedMode,

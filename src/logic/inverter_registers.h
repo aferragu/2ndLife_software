@@ -45,6 +45,8 @@ constexpr uint16_t BMS_POWER_SCHEDULING = 334; // 1 = power limited by the BMS
 constexpr uint16_t EMS_TIMEOUT_ACTION = 339;   // 0 standby, 1 power off
 constexpr uint16_t THREE_PHASE_MODE = 341;     // 0 total, 1 per phase
 constexpr uint16_t OFFGRID_POWER_REG = 351;    // the original EMS writes 2 (undocumented)
+constexpr uint16_t PV_SWITCH = 652;            // the original EMS writes 0
+constexpr uint16_t DCDC_SWITCH = 656;          // the original EMS writes 0
 constexpr uint16_t GRID_DISPATCH_MODE = 758;   // 0 AC constant power
 constexpr uint16_t LEAKAGE_DETECT = 795;
 constexpr uint16_t FEATURE_FLAGS = 873;        // bit 0: anti-backflow

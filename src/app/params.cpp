@@ -7,6 +7,8 @@ namespace {
 
 // Defaults and ranges from docs/telemetria.md, section 5.
 // Ranges marked as proposals there are the initial values used here.
+// Inverter configuration defaults replicate what the original EMS writes
+// (Modbus captures of the manufacturer EMS).
 const ParamDef DEFS[PARAM_COUNT] = {
     // key                         storage   default   min       max        integer
     {"limit_power",                "lim_p",   35,       0,        60,        false},
@@ -31,6 +33,11 @@ const ParamDef DEFS[PARAM_COUNT] = {
     {"offgrid_confirm_ms",         "og_ms",   5000,     1000,     30000,     true},
 
     {"inv_cfg_three_phase_mode",   "i_3ph",   1,        0,        1,         true},
+    // 652 and 656 are commands that, per the protocol table, only accept 1
+    // (start) or 2 (stop). The original EMS writes 0 to both in every cycle
+    // (Modbus captures), so 0 is kept as the default and allowed.
+    {"inv_cfg_pv_switch",          "i_pv",    0,        0,        2,         true},
+    {"inv_cfg_dcdc_switch",        "i_dcdc",  0,        0,        2,         true},
     {"inv_cfg_leakage_detect",     "i_leak",  0,        0,        1,         true},
     {"inv_cfg_anti_backflow",      "i_abf",   1,        0,        15,        true},
     {"inv_cfg_grid_sched_mode",    "i_sched", 0,        0,        3,         true},

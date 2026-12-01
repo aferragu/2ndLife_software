@@ -43,6 +43,16 @@ void test_agreed_values() {
     TEST_ASSERT_EQUAL_FLOAT(1, p.get(ParamId::InvCfgEmsTimeoutAction));
 }
 
+// Inverter configuration written by the original EMS (Modbus captures).
+void test_inverter_configuration_matches_original_ems() {
+    const Params p = params_defaults();
+    TEST_ASSERT_EQUAL_FLOAT(1, p.get(ParamId::InvCfgThreePhaseMode));  // 341
+    TEST_ASSERT_EQUAL_FLOAT(0, p.get(ParamId::InvCfgPvSwitch));        // 652
+    TEST_ASSERT_EQUAL_FLOAT(0, p.get(ParamId::InvCfgDcdcSwitch));      // 656
+    TEST_ASSERT_EQUAL_FLOAT(0, p.get(ParamId::InvCfgLeakageDetect));   // 795
+    TEST_ASSERT_EQUAL_FLOAT(1, p.get(ParamId::InvCfgAntiBackflow));    // 873
+}
+
 void test_find() {
     ParamId id;
     TEST_ASSERT_TRUE(params_find("safe_limit_power_offgrid", &id));
@@ -127,6 +137,7 @@ int main() {
     RUN_TEST(test_defaults_are_valid_and_consistent);
     RUN_TEST(test_storage_keys_fit_nvs_and_are_unique);
     RUN_TEST(test_agreed_values);
+    RUN_TEST(test_inverter_configuration_matches_original_ems);
     RUN_TEST(test_find);
     RUN_TEST(test_valid_update_is_applied);
     RUN_TEST(test_out_of_range_and_nan_are_rejected);
