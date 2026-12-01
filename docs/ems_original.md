@@ -125,4 +125,5 @@ En los tests 4 a 7 el log muestra 353 = 0, no el valor de la planilla; los resul
 
 - Los valores por defecto de la configuración del inversor (`inv_cfg_*`) replican la sección 2.1.
 - La agenda de escrituras (firmware.md, sección 3) refresca cada registro al menos cada 5 s; cubre el período de 10 s de 329/334/351.
-- **Pendiente de incorporar a la arquitectura:** escribir 6007 y 6008 en el pasamanos (estados.md, resolvedor), y escribir 329, 334 y 351 en la configuración.
+- 6007 y 6008 se escriben siempre en el pasamanos con valores fijos de referencia del pack (`bat_max_charge_kw`, `bat_max_discharge_kw`, 50 kW por defecto, a confirmar con la hoja de datos). El control se hace por corriente; estos límites son un respaldo. En la prueba de banco quedó un valor remanente de 10 kW porque el firmware v1 no los escribía.
+- 329 y 334 ya los escribía el firmware v1; 351 = 2 se agrega a la configuración fija.

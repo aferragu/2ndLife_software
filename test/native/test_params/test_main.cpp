@@ -41,6 +41,8 @@ void test_agreed_values() {
     TEST_ASSERT_EQUAL_FLOAT(5000, p.get(ParamId::BmsTimeoutMs));
     TEST_ASSERT_EQUAL_FLOAT(30000, p.get(ParamId::CloudTimeoutMs));
     TEST_ASSERT_EQUAL_FLOAT(1, p.get(ParamId::InvCfgEmsTimeoutAction));
+    TEST_ASSERT_EQUAL_FLOAT(50, p.get(ParamId::BatMaxChargeKw));
+    TEST_ASSERT_EQUAL_FLOAT(50, p.get(ParamId::BatMaxDischargeKw));
 }
 
 // Inverter configuration written by the original EMS (Modbus captures).

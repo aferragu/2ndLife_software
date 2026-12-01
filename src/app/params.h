@@ -20,6 +20,8 @@ enum class ParamId : uint8_t {
     SafeLimitPowerOffgrid,
     ChargeCurrentA,
     InvMaxDischargeA,
+    BatMaxChargeKw,
+    BatMaxDischargeKw,
     SocMinPct,
     SocMinOffgridPct,
     // Thermal

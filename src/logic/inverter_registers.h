@@ -36,6 +36,8 @@ constexpr uint16_t BMS_SOC = 6003;
 constexpr uint16_t BMS_SOH = 6004;
 constexpr uint16_t BMS_MAX_CHARGE_CURRENT = 6005;
 constexpr uint16_t BMS_MAX_DISCHARGE_CURRENT = 6006;
+constexpr uint16_t BMS_MAX_CHARGE_POWER = 6007;     // kW, 0.1 kW
+constexpr uint16_t BMS_MAX_DISCHARGE_POWER = 6008;  // kW, 0.1 kW
 
 // --- Write: configuration --------------------------------------------------
 constexpr uint16_t BMS_TIMEOUT = 324;          // s, 0 = disabled
@@ -44,7 +46,7 @@ constexpr uint16_t EMS_TIMEOUT = 331;          // 0.1 s, 0 = disabled
 constexpr uint16_t BMS_POWER_SCHEDULING = 334; // 1 = power limited by the BMS
 constexpr uint16_t EMS_TIMEOUT_ACTION = 339;   // 0 standby, 1 power off
 constexpr uint16_t THREE_PHASE_MODE = 341;     // 0 total, 1 per phase
-constexpr uint16_t OFFGRID_POWER_REG = 351;    // the original EMS writes 2 (undocumented)
+constexpr uint16_t OFFGRID_POWER_REG = 351;    // the original EMS writes 2 (undocumented value)
 constexpr uint16_t PV_SWITCH = 652;            // the original EMS writes 0
 constexpr uint16_t DCDC_SWITCH = 656;          // the original EMS writes 0
 constexpr uint16_t GRID_DISPATCH_MODE = 758;   // 0 AC constant power
@@ -62,5 +64,6 @@ constexpr float POWER_KW = 0.01f;
 constexpr float REACTIVE_KVAR = 0.01f;
 constexpr float POWER_FACTOR = 0.01f;
 constexpr float SETPOINT_KW = 0.1f;    // register 353
-constexpr float CURRENT_LIMIT_A = 0.1f; // registers 763, 764
+constexpr float CURRENT_LIMIT_A = 0.1f; // registers 763, 764, 6005, 6006
+constexpr float POWER_LIMIT_KW = 0.1f;  // registers 6007, 6008
 }  // namespace scale

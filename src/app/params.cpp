@@ -16,6 +16,13 @@ const ParamDef DEFS[PARAM_COUNT] = {
     {"safe_limit_power_offgrid",   "safe_p_og", 25,     0,        60,        false},
     {"charge_current_a",           "chg_a",   25,       0,        150,       false},
     {"inv_max_discharge_a",        "dis_a",   90,       0,        150,       false},
+    // Power limits of the battery data block (6007, 6008). Fixed reference
+    // values of the pack: control is done by current (6005, 6006); these only
+    // act as a backstop. If never written, the inverter keeps a leftover value
+    // (a 10 kW cap was seen on the test bench). To be confirmed with the pack
+    // datasheet.
+    {"bat_max_charge_kw",          "bat_chg_kw", 50,    5,        60,        false},
+    {"bat_max_discharge_kw",       "bat_dis_kw", 50,    5,        60,        false},
     {"soc_min_pct",                "soc_min", 10,       5,        30,        true},
     {"soc_min_offgrid_pct",        "soc_min_og", 15,    10,       50,        true},
 
