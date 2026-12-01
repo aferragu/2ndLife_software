@@ -186,14 +186,14 @@ Se escriben al arrancar y cuando cambian.
 | Key | Registro | Default | Descripción |
 | --- | --- | --- | --- |
 | `inv_cfg_three_phase_mode` | 341 | 1 | Modo de control trifásico |
-| `inv_cfg_pv_switch` | 652 | 0 | Habilitación de PV |
-| `inv_cfg_dcdc_switch` | 656 | 0 | Habilitación del DC/DC |
 | `inv_cfg_leakage_detect` | 795 | 0 | Detección de fuga |
 | `inv_cfg_anti_backflow` | 873 | 1 | Anti-reflujo hacia la red |
 | `inv_cfg_grid_sched_mode` | 758 | 0 | Modo de despacho de red |
 | `inv_cfg_ems_timeout_ms` | 331 | 30000 | Tiempo sin escrituras del EMS para que el inversor actúe solo (el registro va en 0,1 s: 300). Rango 10000–120000. Es más largo que lo que tarda el ESP32 en reiniciarse por el watchdog y volver a escribir, para que un reinicio no apague el inversor; si el ESP32 queda colgado de verdad, el inversor se apaga en 30 s |
 | `inv_cfg_ems_timeout_action` | 339 | 1 | Acción al vencer el timeout de EMS: 0 standby, 1 apagado. Cualquiera de las dos corta la carga del vehículo |
 | `inv_cfg_bms_timeout_s` | 324 | 10 | Tiempo sin datos en los registros 6000 para que el inversor deje de usar la batería |
+
+Los registros 652 (PV) y 656 (DC/DC) no se escriben: son comandos que solo aceptan 1 (arrancar) o 2 (parar), y el sistema no tiene PV. El firmware v1 les escribía 0, un valor inválido que el inversor ignora.
 
 ## 6. RPC (ThingsBoard → ESP32)
 
