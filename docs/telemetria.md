@@ -162,13 +162,22 @@ Se comparan contra el máximo entre la temperatura ambiente y la máxima de celd
 
 | Key | Unidad | Default | Rango | Descripción |
 | --- | --- | --- | --- | --- |
-| `telemetry_period_ms` | ms | 20000 | 10000–300000 | Período de publicación de telemetría |
-| `bms_timeout_ms` | ms | *a definir* | | Tiempo sin dato válido para `bms_data_ok = false` |
-| `cloud_timeout_ms` | ms | *a definir* | | Tiempo sin ThingsBoard para entrar en modo seguro |
+| `telemetry_period_ms` | ms | 20000 | 10000–60000 | Período de publicación de telemetría |
+| `bms_timeout_ms` | ms | 5000 | 2000–8000 | Tiempo sin dato válido para `bms_data_ok = false` |
+| `cloud_timeout_ms` | ms | 30000 | 10000–120000 | Tiempo sin ThingsBoard para entrar en modo seguro |
 | `sensor_fail_count` | n | 3 | 1–10 | Lecturas fallidas seguidas para marcar un sensor como caído |
-| `bat_idle_current_a` | A | *a definir* | | Corriente por debajo de la cual la batería se considera en standby (estados.md, 2.5) |
-| `thermal_rearm_ms` | ms | *a definir* | | Tiempo mínimo antes de rearmar el apagado crítico |
-| `offgrid_confirm_ms` | ms | *a definir con Sebastián* | | Tiempo con o sin red antes de cambiar de estado (estados.md, 2.2) |
+| `bat_idle_current_a` | A | 2 | 0,5–10 | Corriente por debajo de la cual la batería se considera en standby (estados.md, 2.5) |
+| `thermal_rearm_ms` | ms | 300000 | 60000–3600000 | Tiempo mínimo antes de rearmar el apagado crítico |
+| `offgrid_confirm_ms` | ms | 5000 | 1000–30000 | Tiempo con o sin red antes de cambiar de estado (estados.md, 2.2). *Propuesto; a confirmar con Sebastián* |
+
+**Cómo se eligieron y qué relaciones se validan:**
+
+- **`bms_timeout_ms` (5 s) < `inv_cfg_bms_timeout_s` (10 s).** El ESP32 detecta el BMS caído y pone las corrientes en 0 antes de que el inversor dispare su propia protección. El BMS manda datos varias veces por segundo, así que 5 s son varias tandas perdidas, no un frame suelto.
+- **`cloud_timeout_ms` (30 s).** El ESP32 detecta el corte de MQTT en unos 20 s (keepalive de 15 s). Con 30 s, un corte breve no lo saca del modo normal, y entra en modo seguro bastante antes de que ThingsBoard detecte la inactividad (hasta 2 minutos, thingsboard.md R1). En ese intervalo el cargador sigue con el límite normal y la red ya está en 35 kW, así que la batería aporta la diferencia por poco tiempo.
+- **`telemetry_period_ms` (máximo 60 s) y el `inactivityTimeout` de ThingsBoard (60 s).** ThingsBoard ve actividad cuando llega telemetría; si el período fuera más largo que el timeout de inactividad, marcaría al dispositivo como inactivo entre publicaciones. Por eso el rango del período se acota a 60 s, y debe cumplirse `inactivityTimeout ≥ 3 × telemetry_period_ms` (con el default de 20 s, exactamente 60 s).
+- **`thermal_rearm_ms` (5 min).** Tiempo para que el gabinete se enfríe de verdad antes de volver a encender, y para evitar que el inversor cicle.
+- **`offgrid_confirm_ms` (5 s).** Filtra microcortes sin demorar demasiado la reacción en isla. El inversor pasa a isla solo; esta demora afecta solo a cuándo el ESP32 aplica el límite de descarga en isla y avisa a ThingsBoard.
+- **`bat_idle_current_a` (2 A).** Por encima del error de medición y del consumo propio, pero bien por debajo de cualquier carga o descarga real.
 
 ### 5.4 Configuración del inversor
 
@@ -182,7 +191,7 @@ Se escriben al arrancar y cuando cambian.
 | `inv_cfg_leakage_detect` | 795 | 0 | Detección de fuga |
 | `inv_cfg_anti_backflow` | 873 | 1 | Anti-reflujo hacia la red |
 | `inv_cfg_grid_sched_mode` | 758 | 0 | Modo de despacho de red |
-| `inv_cfg_ems_timeout_ms` | 331 | *a definir* | Tiempo sin escrituras del EMS para que el inversor actúe solo (el registro va en 0,1 s) |
+| `inv_cfg_ems_timeout_ms` | 331 | 30000 | Tiempo sin escrituras del EMS para que el inversor actúe solo (el registro va en 0,1 s: 300). Rango 10000–120000. Es más largo que lo que tarda el ESP32 en reiniciarse por el watchdog y volver a escribir, para que un reinicio no apague el inversor; si el ESP32 queda colgado de verdad, el inversor se apaga en 30 s |
 | `inv_cfg_ems_timeout_action` | 339 | 1 | Acción al vencer el timeout de EMS: 0 standby, 1 apagado. Cualquiera de las dos corta la carga del vehículo |
 | `inv_cfg_bms_timeout_s` | 324 | 10 | Tiempo sin datos en los registros 6000 para que el inversor deje de usar la batería |
 

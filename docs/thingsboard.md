@@ -18,7 +18,7 @@ Parámetros que solo usan las reglas; el ESP32 no los ve.
 
 | Atributo | Default | Uso |
 | --- | --- | --- |
-| `inactivityTimeout` | *a definir* (ms) | Tiempo sin actividad para marcar el dispositivo como inactivo (R1). El default de la plataforma es 600 s, demasiado para el modo seguro |
+| `inactivityTimeout` | 60000 (ms) | Tiempo sin actividad para marcar el dispositivo como inactivo (R1). El default de la plataforma es 600 s, demasiado para el modo seguro. Tiene que ser al menos 3 veces `telemetry_period_ms` (telemetria.md, 5.3) |
 | `V1` | 3,20 V | Rampa de carga: tensión de celda donde empieza a bajar la corriente (R5). *A revisar* |
 | `V2` | 3,40 V | Rampa de carga: tensión de celda donde la corriente llega a `I_MIN` (R5). *A revisar* |
 | `I_MAX` | 25 A | Rampa de carga: corriente por debajo de `V1` (R5) |
@@ -53,7 +53,7 @@ Usa la detección de actividad de la plataforma: si pasa `inactivityTimeout` des
 
 El ESP32 hace lo simétrico de su lado: sin ThingsBoard, toma de la red `safe_limit_power` (estados.md, máquina A).
 
-**Demora de detección:** hasta `inactivityTimeout` más el intervalo de revisión de la plataforma (60 s). Durante ese tiempo el cargador sigue con el último límite.
+**Demora de detección:** hasta `inactivityTimeout` (60 s) más el intervalo de revisión de la plataforma (60 s), o sea hasta 2 minutos. Durante ese tiempo el cargador sigue con el último límite. El ESP32 entra en modo seguro antes, a los 30 s (`cloud_timeout_ms`), así que en ese intervalo la batería aporta la diferencia entre el límite del cargador y los 35 kW de red.
 
 **A decidir:** si red e internet se cortan a la vez, el ESP32 probablemente no llegue a publicar `off_grid = true`, y R3 usaría el límite con red (35 kW) en vez del de isla (25 kW). Mientras tanto, el límite local de descarga del ESP32 en isla acota el daño (arquitectura.md, sección 4.2).
 
@@ -163,7 +163,6 @@ Los dashboards actuales (carpeta `thingsboard/`) se reemplazan por estos.
 
 ## 5. Pendientes
 
-- `inactivityTimeout`: valor a definir. Cuanto más bajo, antes se protege el cargador; no puede ser menor que el período de telemetría (20 s), porque entre publicaciones el dispositivo no muestra actividad.
 - Límite del cargador en operación normal (R3).
 - `temp_high_evse_limit_kw`.
 - Corte simultáneo de red e internet (R1).

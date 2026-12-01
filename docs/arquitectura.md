@@ -97,12 +97,12 @@ Protecciones que el ESP32 ejecuta por su cuenta, sin esperar a ThingsBoard. Las 
 | Condición | Dispara | Acción local | Rearme |
 | --- | --- | --- | --- |
 | Temperatura alta | Ver 4.3 | Ventiladores ON y aviso a ThingsBoard (`prot_temp_high`). ThingsBoard le pide al vehículo que baje la potencia; el ESP32 no limita corriente | Por debajo del umbral de apagado de ventiladores |
-| Temperatura crítica | Ver 4.3 | Apagar el inversor (registro 651) con latch, ventiladores ON | Por debajo del umbral de temperatura alta **y** después de un tiempo mínimo (*a definir*) |
+| Temperatura crítica | Ver 4.3 | Apagar el inversor (registro 651) con latch, ventiladores ON | Por debajo del umbral de temperatura alta **y** después de `thermal_rearm_ms` (5 min) |
 | Gas | Alarma de gas (nivel que dispara: *a definir*) | **v1:** apagar el inversor (651) y prender los ventiladores inmediatamente, con latch. Ver nota | Manual, por RPC |
 | Sensor de gas sin respuesta | 3 lecturas fallidas seguidas | Reportar falla del sensor y seguir: la lectura nunca bloquea el resto del sistema | Automático |
-| BMS inválido | Sin frames completos durante más de X s (*a definir*), o sin dato desde el arranque | Corrientes de carga y descarga a 0 (registros 763, 764, 6005 y 6006): la batería no entrega y el cargador se alimenta de la red | Automático, al volver un dato válido |
+| BMS inválido | Sin frames completos durante más de `bms_timeout_ms` (5 s), o sin dato desde el arranque | Corrientes de carga y descarga a 0 (registros 763, 764, 6005 y 6006): la batería no entrega y el cargador se alimenta de la red | Automático, al volver un dato válido |
 | DHT caído | 3 lecturas inválidas seguidas | Controlar solo con la temperatura de celda, ventiladores ON preventivo, reportar | Automático |
-| Sin ThingsBoard | MQTT caído durante más de T s (*a definir*) | `limit_power = safe_limit_power` (3.2) | Al reconectar y releer atributos |
+| Sin ThingsBoard | MQTT caído durante más de `cloud_timeout_ms` (30 s) | `limit_power = safe_limit_power` (3.2) | Al reconectar y releer atributos |
 | Isla | Registro 52, bit 13 = 0 | Límite local de descarga en el registro 763: `safe_limit_power_offgrid / V_pack`. Protege la batería aunque el cargador no baje a tiempo y aunque no haya internet | Al volver la red |
 | SOC bajo en isla | En isla, SOC por debajo de `soc_min_offgrid_pct` (15 %) | Apagar el inversor (651): el cargador se apaga y EveMove lo saca de la app (3.4) | Al volver la red |
 | SOC mínimo | SOC por debajo de `soc_min_pct` (10 %) | Descarga a 0 | Con histéresis (*a definir*) |

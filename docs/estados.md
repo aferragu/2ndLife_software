@@ -49,7 +49,7 @@ stateDiagram-v2
     ISLA --> DESCONOCIDO: inversor sin comunicación
 ```
 
-La presencia de red sale del registro 52, bit 13. El tiempo de confirmación `offgrid_confirm_ms` evita oscilar ante un microcorte (*valor a definir con Sebastián*). ISLA se reporta con `off_grid = true`; DESCONOCIDO, con `inv_comm_ok = false`.
+La presencia de red sale del registro 52, bit 13. El tiempo de confirmación `offgrid_confirm_ms` evita oscilar ante un microcorte (5 s propuesto, *a confirmar con Sebastián*). ISLA se reporta con `off_grid = true`; DESCONOCIDO, con `inv_comm_ok = false`.
 
 ### 2.3 C — Protecciones
 
@@ -95,7 +95,7 @@ Desde cualquier estado se pasa a OFFLINE si el dato del BMS es inválido o el BM
 | DESCARGANDO | Corriente de descarga por encima de `bat_idle_current_a` |
 | STANDBY | Ni una ni otra |
 
-Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `limit_power` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (*valor a definir*), y la condición depende de la convención de signo de `bms_current_a` (*a discutir*).
+Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `limit_power` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (2 A), y la condición depende de la convención de signo de `bms_current_a` (*a discutir*).
 
 ## 3. Resolvedor
 
