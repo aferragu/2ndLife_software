@@ -1,6 +1,6 @@
 # Arquitectura del sistema 2ndLife
 
-Documento vivo. Cada sección registra decisiones tomadas; lo marcado como *a definir*, *a discutir* o *a verificar* sigue abierto. La estructura interna del firmware se documentará junto con su implementación.
+Documento vivo. Cada sección registra decisiones tomadas; lo marcado como *a definir*, *a discutir* o *a verificar* sigue abierto. La organización del firmware y el plan de implementación están en [firmware.md](firmware.md).
 
 ## 1. Contexto y actores
 
