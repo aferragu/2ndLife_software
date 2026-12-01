@@ -36,7 +36,7 @@ flowchart LR
 | Saturación de comandos contra límites del BMS | ESP32 | Nunca se escribe más corriente que la que informa el BMS |
 | Detección de falta de red y pase a isla | ESP32 | Autónomo; se reporta con el atributo `off_grid` |
 | Protecciones (térmica, gas, dato del BMS inválido) | ESP32 | Prioridad sobre cualquier comando de la nube (sección 4) |
-| Control de ventiladores y placas calefactoras | ESP32 | Umbrales configurables desde ThingsBoard |
+| Control de ventiladores | ESP32 | Umbrales configurables desde ThingsBoard. Las placas calefactoras no se usan por ahora (sección 4.3) |
 | Modo seguro ante pérdida de ThingsBoard | ESP32 + ThingsBoard | Ver sección 3.2 |
 | Histórico, dashboards, alarmas a operadores | ThingsBoard | |
 
@@ -46,7 +46,7 @@ flowchart LR
 
 `limit_power` fija cuánta potencia toma el inversor de la red; el ESP32 lo escribe en el registro 353 con signo negativo (negativo = importar de la red, verificado en el equipo). Si el cargador consume más que `limit_power`, la diferencia la aporta la batería; si consume menos, el excedente carga la batería.
 
-El valor lo define ThingsBoard. Al encender, el ESP32 arranca con la **potencia segura** (sección 3.2), porque hasta que ThingsBoard responde también está en lazo abierto, y la reemplaza con el valor que lee de ThingsBoard en la primera pasada. Arrancar con un valor bajo sería peligroso: si el ESP32 se reinicia con un vehículo cargando, la demanda caería sobre la batería.
+El valor lo define ThingsBoard; el valor de operación típico es 40 kW. Al encender, el ESP32 arranca con la **potencia segura** (sección 3.2), porque hasta que ThingsBoard responde también está en lazo abierto, y la reemplaza con el valor que lee de ThingsBoard en la primera pasada. Arrancar con un valor bajo sería peligroso: si el ESP32 se reinicia con un vehículo cargando, la demanda caería sobre la batería.
 
 ### 3.2 Modo seguro ante pérdida de ThingsBoard
 
@@ -58,7 +58,7 @@ Sin conexión, el ESP32 no sabe cuánto consume el cargador ni puede coordinar c
 
 **No** se pasa `limit_power` a 0 al perder la conexión: con un vehículo cargando, toda la demanda caería sobre la batería y dispararía alguna protección.
 
-Esta potencia segura aplica cuando hay red (para el caso sin red, ver sección 3.4). Tiene que ser la misma en los dos lados. Se define como atributo compartido `safe_limit_power`: ThingsBoard la usa en la regla que le habla a EveMove, y el ESP32 la guarda en flash al recibirla, para tenerla disponible aunque arranque sin conexión. El firmware trae 40 kW como valor por defecto.
+Esta potencia segura aplica cuando hay red (para el caso sin red, ver sección 3.4). Tiene que ser la misma en los dos lados. Se define como atributo compartido `safe_limit_power`: ThingsBoard la usa en la regla que le habla a EveMove, y el ESP32 la guarda en flash al recibirla, para tenerla disponible aunque arranque sin conexión. Valor: **35 kW**, que es también el default del firmware. Al perder la conexión, la potencia tomada de la red baja de 40 a 35 kW, y ThingsBoard le pide a EveMove que el cargador no supere esos 35 kW.
 
 ### 3.3 Corriente de carga de la batería
 
@@ -68,7 +68,9 @@ La rampa de corriente en función de la tensión de celda (parámetros `V1`, `V2
 
 La falta de red la detecta el ESP32 (registro 52, bit 13) y el pase a isla ocurre sin intervención de ThingsBoard. El ESP32 lo reporta con el atributo de cliente `off_grid`. En isla, la batería es la única fuente: la protección de la batería (límites de descarga, reserva de SOC) tiene prioridad sobre la potencia del cargador.
 
-Sin red, toda la potencia del cargador sale de la batería, así que el valor seguro es otro: **`safe_limit_power_offgrid`**, atributo compartido, del orden de 20 kW (**valor a definir con Sebastián**). Cuando el sistema está en isla, ThingsBoard le pide a EveMove que el cargador no consuma más que ese valor. Se confía en que el cargador baje a tiempo; el comportamiento real hay que verificarlo en el equipo.
+Sin red, toda la potencia del cargador sale de la batería, así que el valor seguro es otro: **`safe_limit_power_offgrid`**, atributo compartido, con valor **25 kW**. Cuando el sistema está en isla, ThingsBoard le pide a EveMove que el cargador no consuma más que ese valor. Se confía en que el cargador baje a tiempo; el comportamiento real hay que verificarlo en el equipo.
+
+**SOC bajo en isla.** Cuando en isla el SOC baja de `soc_min_offgrid_pct` (**15 %**), la batería ya no alcanza para sostener otra carga. El ESP32 apaga el inversor (651) de forma limpia: como el cargador no tiene bypass, se queda sin alimentación, EveMove detecta el cargador apagado y lo saca de la app para que no lleguen más vehículos. Al volver la red, el inversor se enciende de nuevo. Este umbral es más alto que el piso general de 10 % (sección 4.2) para dejar margen.
 
 La transición no es instantánea: al salir de la red, el inversor tiene que pasar a generar su propia referencia de tensión y frecuencia, y eso tarda. Durante ese tiempo el cargador puede quedarse sin alimentación y cortar la sesión de carga. Se acepta como comportamiento esperado.
 
@@ -88,55 +90,44 @@ Protecciones que el ESP32 ejecuta por su cuenta, sin esperar a ThingsBoard. Las 
 2. **Todo dato tiene vencimiento.** Cada fuente (BMS, DHT, inversor, alarma de gas) lleva la hora de su última lectura válida. Un dato viejo cuenta como inválido, y un dato inválido no se usa para decidir ni se le escribe al inversor.
 3. **Se dispara rápido y se rearma con histéresis.** Ninguna protección se libera apenas la variable vuelve a cruzar el umbral. Las graves se rearman solo a mano.
 4. **Todo se reporta por cambio.** Cada protección tiene un atributo de cliente que se publica cuando cambia de estado.
-5. **Umbrales configurables.** Los umbrales y tiempos son atributos compartidos de ThingsBoard, con un valor por defecto en el firmware y un rango válido: un valor fuera de rango se rechaza y se mantiene el anterior. El detalle va en la sección 6.
+5. **Umbrales configurables, con rangos fijos en el firmware.** Los umbrales y tiempos son atributos compartidos de ThingsBoard, con un valor por defecto en el firmware. Cada uno tiene un rango válido **fijado en el código del micro**, que no se puede cambiar desde ThingsBoard: protege contra errores de tipeo y contra un acceso indebido a la plataforma. También se validan las relaciones entre valores (por ejemplo, que el umbral de apagado de ventiladores sea menor que el de encendido). Un valor rechazado no se aplica, se mantiene el anterior y se reporta con el atributo `sys_config_rejected`. El detalle va en [telemetria.md](telemetria.md).
 
 ### 4.2 Condiciones
 
 | Condición | Dispara | Acción local | Rearme |
 | --- | --- | --- | --- |
-| Temperatura alta | Ver 4.3 | Ventiladores ON y aviso a ThingsBoard (`reducir_pot_temp`). ThingsBoard le pide al vehículo que baje la potencia; el ESP32 no limita corriente | Por debajo del umbral de apagado de ventiladores |
+| Temperatura alta | Ver 4.3 | Ventiladores ON y aviso a ThingsBoard (`prot_temp_high`). ThingsBoard le pide al vehículo que baje la potencia; el ESP32 no limita corriente | Por debajo del umbral de apagado de ventiladores |
 | Temperatura crítica | Ver 4.3 | Apagar el inversor (registro 651) con latch, ventiladores ON | Por debajo del umbral de temperatura alta **y** después de un tiempo mínimo (*a definir*) |
-| Gas | *A definir con Sebastián* (acciones por nivel, uso de ventiladores) | | |
-| Sensor de gas sin respuesta | N lecturas fallidas seguidas (*a definir*) | Reportar falla del sensor | Automático |
+| Gas | Alarma de gas (nivel que dispara: *a definir*) | **v1:** apagar el inversor (651) y prender los ventiladores inmediatamente, con latch. Ver nota | Manual, por RPC |
+| Sensor de gas sin respuesta | 3 lecturas fallidas seguidas | Reportar falla del sensor y seguir: la lectura nunca bloquea el resto del sistema | Automático |
 | BMS inválido | Sin frames completos durante más de X s (*a definir*), o sin dato desde el arranque | Corrientes de carga y descarga a 0 (registros 763, 764, 6005 y 6006): la batería no entrega y el cargador se alimenta de la red | Automático, al volver un dato válido |
-| DHT caído | N lecturas inválidas seguidas (*a definir*) | Controlar solo con la temperatura de celda, ventiladores ON preventivo, reportar | Automático |
+| DHT caído | 3 lecturas inválidas seguidas | Controlar solo con la temperatura de celda, ventiladores ON preventivo, reportar | Automático |
 | Sin ThingsBoard | MQTT caído durante más de T s (*a definir*) | `limit_power = safe_limit_power` (3.2) | Al reconectar y releer atributos |
 | Isla | Registro 52, bit 13 = 0 | Límite local de descarga en el registro 763: `safe_limit_power_offgrid / V_pack`. Protege la batería aunque el cargador no baje a tiempo y aunque no haya internet | Al volver la red |
-| SOC mínimo | SOC por debajo de `soc_min_pct` | Descarga a 0 | Con histéresis (*a definir*) |
-| Sin comunicación con el inversor | 5 fallas de lectura seguidas | Reportar `inv_comm_ok = false`, separado de `grid_ok` | Automático |
+| SOC bajo en isla | En isla, SOC por debajo de `soc_min_offgrid_pct` (15 %) | Apagar el inversor (651): el cargador se apaga y EveMove lo saca de la app (3.4) | Al volver la red |
+| SOC mínimo | SOC por debajo de `soc_min_pct` (10 %) | Descarga a 0 | Con histéresis (*a definir*) |
+| Sin comunicación con el inversor | 5 fallas de lectura seguidas | Reportar `inv_comm_ok = false`, separado de `off_grid` | Automático |
 
-**SOC mínimo.** Es un piso de último recurso, bajo y configurable (*valor a definir*). En operación normal no se alcanza, porque la lógica de carga de ThingsBoard mantiene la batería por encima de, por ejemplo, 20 %.
+**Gas (v1, a verificar).** La versión inicial es simple: apagar el inversor y prender los ventiladores de inmediato. Queda por verificar el riesgo de chispa: los propios ventiladores y los relés que los encienden pueden ser fuente de ignición si hay gas en el gabinete. Alternativas para una versión posterior: ventiladores aptos para atmósfera explosiva o con el relé fuera del gabinete, ventiladores siempre en marcha a baja velocidad (con gas, subir la velocidad en lugar de arrancar un motor), y una secuencia de apagado que abra los contactores sin corriente (apagado del inversor, esperar corriente cercana a 0 y recién entonces mandar el BMS a sleep).
 
-**Heating.** Las placas solo se prenden con dato válido del BMS, para no arrancar calentando con valores en cero, y se reactiva el timeout de seguridad del heating, hoy comentado.
+**SOC mínimo.** Es un piso de último recurso: 10 %, configurable. En operación normal no se alcanza, porque la lógica de carga de ThingsBoard mantiene la batería por encima de, por ejemplo, 20 %.
 
-### 4.3 Estrategia térmica (a discutir)
+### 4.3 Estrategia térmica
 
-Hoy conviven dos implementaciones:
+**Decisión:** el control térmico solo enfría. Entra en cooling con el **máximo entre la temperatura ambiente y la temperatura máxima de celda que informa el BMS**, y no hay heating por ahora: en el sitio no hay riesgo de frío. Si alguna vez hiciera frío, el propio BMS reduce su corriente máxima de carga, y el ESP32 ya satura con ese valor.
 
-**`thermal_control.cpp`, la que usa `main`.** Máquina de tres estados (MONITOR, HEATING, COOLING) evaluada cada 3 s:
+Es la estrategia de `cooling_control.cpp` (de Seba, hoy solo en `test_seba`). Con dos estados, MONITOR y COOLING, y estos umbrales:
 
-- Heating: entra si la temperatura mínima de celda baja de 10 °C; cicla las placas con la máxima de celda (las apaga a 45 °C y las vuelve a prender a 30 °C); sale cuando la mínima supera 20 °C.
-- Cooling: decide **solo con la temperatura ambiente**. Prende ventiladores por encima de 35 °C, los apaga por debajo de 30 °C, avisa entre 50 y 60 °C, y apaga el inversor desde 60 °C.
+- Ventiladores ON por encima de `cool_on_c` y OFF por debajo de `cool_off_c`.
+- Temperatura alta por encima de `cool_pot_c`: aviso a ThingsBoard.
+- Temperatura crítica por encima de `cool_critical_c`: apagado del inversor con latch.
 
-Problemas:
+Al implementarla hay que corregir problemas que hoy tienen las dos versiones del código:
 
-- No mira la temperatura de celda para el cooling: una celda caliente con ambiente fresco no prende ventiladores.
-- El apagado crítico se rearma solo, sin histéresis: cerca de 60 °C el inversor puede ciclar.
-- Con el DHT caído (NaN), todas las comparaciones dan falso: no entra a cooling, no sale si ya estaba, y el apagado crítico no se dispara.
-- Al arrancar sin dato del BMS (temperaturas en 0), entra a heating.
-- El timeout de seguridad del heating está comentado.
-- Las placas están en GPIO 12, pin de *strapping*: si el relé lo tira a HIGH durante el arranque, el ESP32 no bootea.
-
-**`cooling_control.cpp`, de Seba, solo en `test_seba`.** Controla con el **máximo entre la temperatura ambiente y la de celda**, con los mismos cuatro umbrales, y deja las placas siempre apagadas (sin heating).
-
-Problemas:
-
-- No está integrada en `main`.
-- El test no linkea: el header declara `coolingControlUpdate(float, cb)` y el `.cpp` define `coolingControlUpdate(float, float, cb)`.
-- En el test se llama en cada vuelta del loop, así que en cooling publica `reducir_pot_temp` cientos de veces por segundo.
-- Hereda el rearme sin histéresis y el problema del NaN.
-
-**A discutir:** cuál queda como estrategia definitiva y si el heating se mantiene. Cualquiera sea la elección, se corrigen los problemas comunes (latch del apagado crítico, sensor inválido, dato del BMS inválido).
+- El apagado crítico se rearma solo, sin histéresis: cerca del umbral el inversor puede ciclar. Pasa a tener latch (tabla 4.2).
+- Con el DHT caído (NaN), todas las comparaciones dan falso y el apagado crítico no se dispara. Con DHT caído se usa solo la temperatura de celda.
+- En `test_seba` el control se llama en cada vuelta del loop y publica el aviso cientos de veces por segundo; además, el test no linkea (el header y el `.cpp` de `coolingControlUpdate` no coinciden).
+- Las placas calefactoras quedan siempre apagadas. Su relé está en GPIO 12, pin de *strapping*: si lo tira a HIGH durante el arranque, el ESP32 no bootea. Ese pin se deja sin configurar o se desconecta el relé.
 
 ## 5. Modelo de estados
 
@@ -144,7 +135,7 @@ El modelo completo está en [estados.md](estados.md).
 
 Decisiones:
 
-- En lugar de una máquina de estados única hay cuatro independientes: conectividad con ThingsBoard, red, protecciones y térmica.
+- En lugar de una máquina de estados única hay cuatro independientes que intervienen en el control: conectividad con ThingsBoard, red, protecciones y térmica. Una quinta, el estado de la batería (cargando, descargando, standby u offline), es solo de observación: se reporta a ThingsBoard pero no decide nada.
 - Un resolvedor, que corre en cada ciclo de control, combina sus estados y calcula cada salida (encendido, setpoint de red, límites de corriente, pasamanos, relés) en un solo lugar y con prioridad fija.
 - Ante la pérdida de comunicación con el inversor, o si se cuelga el ESP32, se usan los timeouts propios del inversor (EMS y BMS) y el watchdog de hardware del ESP32. El cargador no tiene bypass, así que en ese caso se corta la carga del vehículo, y se acepta.
 
@@ -157,7 +148,7 @@ Decisiones:
 - Las keys llevan prefijo por fuente y sufijo por unidad, para evitar colisiones y que firmware, dashboards y reglas usen una única lista.
 - La lectura de los equipos y la publicación a ThingsBoard corren a frecuencias distintas: el control del inversor y el pasamanos BMS → inversor corren cada 1 s, y la telemetría cada `telemetry_period_ms` (20 s por defecto).
 - Los estados se publican como atributos de cliente, solo cuando cambian.
-- Los atributos compartidos se guardan en flash y se validan contra un rango.
+- Los atributos compartidos se guardan en flash y se validan contra rangos fijos en el firmware.
 - Los rearmes manuales se hacen por RPC.
 - Los dashboards se rehacen contra el contrato.
 

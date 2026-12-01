@@ -47,7 +47,6 @@ Se publica un mensaje por grupo en cada período: BMS, inversor (incluye red) y 
 | `bms_current_a` | A | CAN 0x4210 | Corriente del pack (convención de signo *a discutir*) | |
 | `bms_soc_pct` | % | CAN 0x4210 | Estado de carga | |
 | `bms_soh_pct` | % | CAN 0x4210 | Estado de salud | |
-| `bms_temp_avg_c` | °C | CAN 0x4210 | Temperatura promedio | |
 | `bms_cell_v_max` | V | CAN 0x4230 | Tensión de la celda más alta | |
 | `bms_cell_v_min` | V | CAN 0x4230 | Tensión de la celda más baja | |
 | `bms_temp_cell_max_c` | °C | CAN 0x4240 | Temperatura de la celda más caliente | |
@@ -57,9 +56,8 @@ Se publica un mensaje por grupo en cada período: BMS, inversor (incluye red) y 
 | `bms_fault` | código | CAN 0x4250 | Byte de fallas | |
 | `bms_alarm` | código | CAN 0x4250 | Palabra de alarmas | |
 | `bms_protection` | código | CAN 0x4250 | Palabra de protecciones | |
-| `bms_temp_cell_max_id` | número | CAN 0x4240 | Celda más caliente | Sí |
-| `bms_temp_cell_min_id` | número | CAN 0x4240 | Celda más fría | Sí |
-| `bms_soe_pct` | % | CAN 0x4280 | Estado de energía | Sí |
+
+No se transmiten la temperatura promedio (0x4210), la identificación de las celdas más caliente y más fría (0x4240) ni el estado de energía (0x4280): en este BMS no dan valores útiles.
 
 ### 3.2 Inversor
 
@@ -106,16 +104,18 @@ Se publican cuando cambian, y todos juntos al conectar.
 | --- | --- | --- |
 | `off_grid` | bool | No hay red (reg. 52, bit 13); el sistema opera en isla |
 | `sys_safe_mode` | bool | El ESP32 está aplicando `safe_limit_power` porque perdió ThingsBoard o recién arrancó |
-| `sys_thermal_state` | texto | `MONITOR`, `HEATING` o `COOLING` |
-| `bms_status` | texto | `sleep`, `charge`, `discharge` o `idle` (CAN 0x4250) |
+| `sys_thermal_state` | texto | `MONITOR` o `COOLING` |
+| `sys_config_rejected` | texto | Último atributo compartido rechazado por estar fuera de rango o ser incoherente: key y valor recibido |
+| `bat_state` | texto | `OFFLINE`, `CARGANDO`, `DESCARGANDO` o `STANDBY` (estados.md, 2.5) |
 | `bms_data_ok` | bool | El dato del BMS es válido y reciente |
 | `inv_comm_ok` | bool | El inversor responde por Modbus |
 | `env_sensor_ok` | bool | El DHT da lecturas válidas |
 | `gas_sensor_ok` | bool | La alarma de gas responde |
 | `prot_temp_high` | bool | Temperatura alta: ThingsBoard debe pedir al vehículo que baje la potencia |
 | `prot_temp_critical` | bool | Apagado por temperatura crítica (con latch) |
-| `prot_gas` | *a definir* | Estado de la protección por gas |
+| `prot_gas` | bool | Apagado por alarma de gas (con latch, rearme por RPC) |
 | `prot_soc_min` | bool | Descarga bloqueada por SOC mínimo |
+| `prot_soc_min_offgrid` | bool | Inversor apagado por SOC bajo en isla |
 | `inv_shutdown` | bool | El ESP32 está manteniendo apagado el inversor por una protección |
 | `inv_running` | bool | Reg. 32, bit 2 |
 | `inv_grid_tied` | bool | Reg. 32, bit 3 |
@@ -129,20 +129,23 @@ Se publican cuando cambian, y todos juntos al conectar.
 
 ## 5. Atributos compartidos (ThingsBoard → ESP32)
 
-El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en flash, para que un reinicio sin conexión arranque con la última configuración recibida. Un valor fuera de rango se rechaza y se mantiene el anterior.
+El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en flash, para que un reinicio sin conexión arranque con la última configuración recibida.
 
-Los rangos son una propuesta inicial.
+**Validación.** Los rangos están fijos en el código del micro y no se pueden cambiar desde ThingsBoard: protegen contra errores de tipeo y contra un acceso indebido a la plataforma. También se validan las relaciones entre valores. Un valor fuera de rango o incoherente no se aplica, se mantiene el anterior y se reporta en `sys_config_rejected`. Los rangos son una propuesta inicial.
 
 ### 5.1 Operación
 
 | Key | Unidad | Default | Rango | Descripción |
 | --- | --- | --- | --- | --- |
-| `limit_power` | kW | = `safe_limit_power` | 0–60 | Potencia máxima tomada de la red (reg. 353, con signo negativo) |
-| `safe_limit_power` | kW | 40 | 0–60 | Potencia segura con red, usada sin conexión y al arrancar |
-| `safe_limit_power_offgrid` | kW | *a definir con Sebastián* (≈ 20) | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
-| `charge_current_a` | A | 10 | 0–150 | Corriente de carga pedida por ThingsBoard. El ESP32 la satura con `bms_max_charge_a` |
+| `limit_power` | kW | = `safe_limit_power` | 0–60 | Potencia máxima tomada de la red (reg. 353, con signo negativo). Valor de operación típico: 40 kW |
+| `safe_limit_power` | kW | 35 | 0–60 | Potencia segura con red, usada sin conexión y al arrancar |
+| `safe_limit_power_offgrid` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
+| `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard. El ESP32 la satura con `bms_max_charge_a` |
 | `inv_max_discharge_a` | A | 90 | 0–150 | Tope general de corriente de descarga |
-| `soc_min_pct` | % | *a definir* | 5–30 | Piso de SOC de último recurso |
+| `soc_min_pct` | % | 10 | 5–30 | Piso de SOC de último recurso |
+| `soc_min_offgrid_pct` | % | 15 | 10–50 | En isla, SOC por debajo del cual se apaga el inversor |
+
+Deben cumplir `soc_min_pct < soc_min_offgrid_pct`.
 
 ### 5.2 Térmicos
 
@@ -152,12 +155,8 @@ Los rangos son una propuesta inicial.
 | `cool_off_c` | °C | 30 | Apaga ventiladores |
 | `cool_pot_c` | °C | 50 | Temperatura alta (`prot_temp_high`) |
 | `cool_critical_c` | °C | 60 | Temperatura crítica (`prot_temp_critical`) |
-| `heat_enter_c` | °C | 10 | Entra en heating |
-| `heat_exit_c` | °C | 20 | Sale de heating |
-| `plate_max_c` | °C | 45 | Apaga placas |
-| `plate_min_c` | °C | 30 | Vuelve a prender placas |
 
-Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c` y `heat_enter_c < heat_exit_c`, `plate_min_c < plate_max_c`. Rangos *a definir*. Sujeto a la estrategia térmica (sección 4.3 de arquitectura.md).
+Se comparan contra el máximo entre la temperatura ambiente y la máxima de celda (sección 4.3 de arquitectura.md). Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c`. Rangos *a definir*. Sin heating por ahora, así que no hay umbrales de placas.
 
 ### 5.3 Tiempos
 
@@ -166,7 +165,8 @@ Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c` y `heat_en
 | `telemetry_period_ms` | ms | 20000 | 10000–300000 | Período de publicación de telemetría |
 | `bms_timeout_ms` | ms | *a definir* | | Tiempo sin dato válido para `bms_data_ok = false` |
 | `cloud_timeout_ms` | ms | *a definir* | | Tiempo sin ThingsBoard para entrar en modo seguro |
-| `sensor_fail_count` | n | *a definir* | | Lecturas fallidas seguidas para marcar un sensor como caído |
+| `sensor_fail_count` | n | 3 | 1–10 | Lecturas fallidas seguidas para marcar un sensor como caído |
+| `bat_idle_current_a` | A | *a definir* | | Corriente por debajo de la cual la batería se considera en standby (estados.md, 2.5) |
 | `thermal_rearm_ms` | ms | *a definir* | | Tiempo mínimo antes de rearmar el apagado crítico |
 | `offgrid_confirm_ms` | ms | *a definir con Sebastián* | | Tiempo con o sin red antes de cambiar de estado (estados.md, 2.2) |
 
@@ -200,12 +200,12 @@ Límite de ThingsBoard Cloud por dispositivo: 15.000 data points de telemetría 
 
 | Configuración | Keys | Período 20 s | Período 10 s |
 | --- | --- | --- | --- |
-| Solo campos obligatorios | 29 | 5.220 | 10.440 |
-| Con todos los opcionales | 45 | 8.100 | 16.200 (supera el límite) |
+| Solo campos obligatorios | 28 | 5.040 | 10.080 |
+| Con todos los opcionales | 41 | 7.380 | 14.760 (al borde del límite) |
 
 Se publican 3 mensajes por período: unos 540 mensajes por hora a 20 s.
 
-Regla: con todos los opcionales habilitados, el período no puede bajar de 10,8 s (solo con los obligatorios, de 7 s); conviene dejar margen sobre esos valores. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
+Regla: con todos los opcionales habilitados, el período no puede bajar de 9,8 s (solo con los obligatorios, de 6,7 s); conviene dejar margen sobre esos valores. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
 
 ## 8. Migración desde el firmware actual
 
@@ -225,15 +225,15 @@ Regla: con todos los opcionales habilitados, el período no puede bajar de 10,8 
 
 ### 8.2 Keys que pasan de telemetría a atributo de cliente
 
-`running`, `grid_tied`, `charge_cutoff_v`, `discharge_cutoff_v`, `sleep`, `charging`, `discharging` (los tres últimos se reúnen en `bms_status`).
+`running`, `grid_tied`, `charge_cutoff_v`, `discharge_cutoff_v`, `sleep`, `charging`, `discharging` (los tres últimos se reemplazan por `bat_state`).
 
 ### 8.3 Keys que se eliminan
 
-- Telemetría: `voltaje_6000`, `current_6001`, `bms_temperature_6002`, `battery_soc_6003`, `battery_soh_6004`, `capacity_6020`, `power_6022` (son el eco de lo que el ESP32 escribe en el inversor), `balace_charge_request`.
+- Telemetría: `voltaje_6000`, `current_6001`, `bms_temperature_6002`, `battery_soc_6003`, `battery_soh_6004`, `capacity_6020`, `power_6022` (son el eco de lo que el ESP32 escribe en el inversor), `balace_charge_request`, `bms_temp_avg_c`, `battery_cell_temp_num_max`, `battery_cell_temp_num_min`.
 - Atributos de cliente: `grid_ok` (reemplazado por `off_grid`), `power_off` (reemplazado por `inv_shutdown`), `reducir_pot_temp` (reemplazado por `prot_temp_high`).
-- Atributos compartidos: `set_power`, `dc_max_chg_current`, `power_on_value`, `off_grid_ack`, `vehiculo_conectado`, `verify_init_ms`, `disable_auto_offgrid`, `save_params`, `listen_bms_ms`, `poll_modbus_ms`, `poll_gas_alarm_ms`. `V1`, `V2`, `I_MAX` e `I_MIN` pasan a la cadena de reglas de ThingsBoard, que calcula `charge_current_a`.
+- Atributos compartidos: `set_power`, `dc_max_chg_current`, `power_on_value`, `off_grid_ack`, `vehiculo_conectado`, `verify_init_ms`, `disable_auto_offgrid`, `save_params`, `listen_bms_ms`, `poll_modbus_ms`, `poll_gas_alarm_ms`, `heat_enter_c`, `heat_exit_c`, `plate_max_c`, `plate_min_c` (sin heating por ahora). `V1`, `V2`, `I_MAX` e `I_MIN` pasan a la cadena de reglas de ThingsBoard, que calcula `charge_current_a`.
 - Atributos compartidos que cambian de nombre: `dc_max_dischg_current` → `inv_max_discharge_a`; `three_phase_ctrl_mode_value`, `pv_switch_value`, `dcdc_switch_value`, `leakage_detect_value`, `anti_backflow_value`, `grid_sched_mode_value` → `inv_cfg_*`.
 
 ### 8.4 Dashboards
 
-Se rehacen contra esta lista. Las keys que usan hoy y que no existen en el firmware (`bms_status`, `bms_temperature_c`, `off_grid`, `p_in`, `standby`, `load_p_k`, `load_p_kw`) quedan cubiertas así: `bms_status` y `off_grid` son atributos de cliente, `bms_temperature_c` es `bms_temp_avg_c`, `standby` se descarta, y `p_in`, `load_p_k` y `load_p_kw` no tienen equivalente (no se usa el protocolo V3, que es el que tiene las mediciones de la carga).
+Se rehacen contra esta lista. Las keys que usan hoy y que no existen en el firmware (`bms_status`, `bms_temperature_c`, `off_grid`, `p_in`, `standby`, `load_p_k`, `load_p_kw`) quedan cubiertas así: `bms_status` se reemplaza por el atributo de cliente `bat_state`, `off_grid` es un atributo de cliente, `bms_temperature_c` se reemplaza por `bms_temp_cell_max_c` y `bms_temp_cell_min_c`, `standby` se cubre con `bat_state`, y `p_in`, `load_p_k` y `load_p_kw` no tienen equivalente (no se usa el protocolo V3, que es el que tiene las mediciones de la carga).

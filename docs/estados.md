@@ -8,10 +8,11 @@ Estado: **propuesta**. El firmware todavía no lo implementa.
 
 Las condiciones del sistema se superponen: puede estar en isla, sin conexión con ThingsBoard y con el dato del BMS inválido al mismo tiempo. Una única máquina de estados necesitaría un estado por cada combinación.
 
-En su lugar hay **cuatro máquinas independientes** y un **resolvedor**:
+En su lugar hay **cuatro máquinas independientes de control**, **una máquina de observación** y un **resolvedor**:
 
 - Cada máquina sigue una sola dimensión del sistema y cambia de estado por su cuenta.
-- El resolvedor corre en cada ciclo de control (1 s), mira el estado de las cuatro y calcula cada salida en un único lugar, con un orden de prioridad fijo.
+- El resolvedor corre en cada ciclo de control (1 s), mira el estado de las cuatro máquinas de control (A a D) y calcula cada salida en un único lugar, con un orden de prioridad fijo.
+- La máquina de observación (E, estado de la batería) solo se reporta a ThingsBoard; el resolvedor no la usa.
 
 Ninguna otra parte del firmware escribe registros del inversor ni relés.
 
@@ -56,7 +57,7 @@ Cada protección de la sección 4 de arquitectura.md se activa y se libera por s
 
 | Efecto | Protecciones |
 | --- | --- |
-| Apagado (con latch) | Temperatura crítica, gas (*a definir*) |
+| Apagado | Temperatura crítica (latch), gas (latch, rearme manual), SOC bajo en isla (se libera al volver la red) |
 | Limitación | BMS inválido, SOC mínimo |
 | Solo aviso | Temperatura alta, DHT caído, sensor de gas sin respuesta |
 
@@ -64,7 +65,37 @@ Cada protección se reporta con su atributo `prot_*` o `*_ok`.
 
 ### 2.4 D — Térmica
 
-MONITOR, HEATING y COOLING, según la estrategia térmica que se defina (sección 4.3 de arquitectura.md). Controla ventiladores y placas; se reporta con `sys_thermal_state`.
+```mermaid
+stateDiagram-v2
+    [*] --> MONITOR
+    MONITOR --> COOLING: T > cool_on_c
+    COOLING --> MONITOR: T < cool_off_c
+```
+
+T es el máximo entre la temperatura ambiente y la temperatura máxima de celda del BMS; con el DHT caído, solo la de celda (sección 4.3 de arquitectura.md). Sin heating por ahora. Controla los ventiladores y se reporta con `sys_thermal_state`. Los umbrales de temperatura alta y crítica son protecciones (máquina C), no estados de esta máquina.
+
+### 2.5 E — Estado de la batería (observación)
+
+```mermaid
+stateDiagram-v2
+    [*] --> OFFLINE
+    OFFLINE --> STANDBY: dato del BMS válido
+    STANDBY --> CARGANDO: corriente de carga > bat_idle_current_a
+    STANDBY --> DESCARGANDO: corriente de descarga > bat_idle_current_a
+    CARGANDO --> STANDBY: corriente < bat_idle_current_a
+    DESCARGANDO --> STANDBY: corriente < bat_idle_current_a
+```
+
+Desde cualquier estado se pasa a OFFLINE si el dato del BMS es inválido o el BMS está en sleep.
+
+| Estado | Condición |
+| --- | --- |
+| OFFLINE | BMS inválido o en sleep |
+| CARGANDO | Corriente de carga por encima de `bat_idle_current_a` |
+| DESCARGANDO | Corriente de descarga por encima de `bat_idle_current_a` |
+| STANDBY | Ni una ni otra |
+
+Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `limit_power` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (*valor a definir*), y la condición depende de la convención de signo de `bms_current_a` (*a discutir*).
 
 ## 3. Resolvedor
 
@@ -76,9 +107,9 @@ En cada ciclo de control calcula estas salidas, cada una con sus reglas evaluada
 | Setpoint de red (353) | 1. ISLA → 0. 2. ARRANQUE o SIN_NUBE → −`safe_limit_power`. 3. CONECTADO → −`limit_power` |
 | Corriente de carga (764) | 1. BMS inválido → 0. 2. Si no → mín(`charge_current_a`, `bms_max_charge_a`) |
 | Corriente de descarga (763) | 1. BMS inválido o SOC mínimo → 0. 2. ISLA → mín(`inv_max_discharge_a`, `bms_max_discharge_a`, `safe_limit_power_offgrid` / `bms_voltage_v`). 3. Si no → mín(`inv_max_discharge_a`, `bms_max_discharge_a`) |
-| Pasamanos BMS → inversor (6000s) | 1. BMS válido → escribir. 2. BMS inválido → *a discutir* (ver 4.1) |
-| Ventiladores | 1. Protección de apagado activa → ON. 2. Si no → lo que diga la máquina térmica |
-| Placas calefactoras | 1. BMS inválido → OFF. 2. Si no → lo que diga la máquina térmica |
+| Pasamanos BMS → inversor (6000s) | 1. BMS válido → escribir los valores del BMS. 2. BMS inválido → escribir los últimos SOC y tensión válidos, con corrientes en 0 (ver 4.1) |
+| Ventiladores | 1. Gas o temperatura crítica → ON. 2. DHT caído → ON. 3. Si no → lo que diga la máquina térmica |
+| Placas calefactoras | Siempre OFF (sin heating por ahora) |
 
 Con el inversor en DESCONOCIDO no se escribe nada: el resolvedor sigue calculando, pero las escrituras fallan y se reintentan en el ciclo siguiente.
 
@@ -86,12 +117,9 @@ Con el inversor en DESCONOCIDO no se escribe nada: el resolvedor sigue calculand
 
 ### 4.1 BMS inválido: pasamanos
 
-*A discutir.* Dos opciones:
+**Decisión:** se siguen escribiendo los registros 6000, con los límites de corriente en 0 y los últimos SOC y tensión válidos.
 
-- **(a)** Seguir escribiendo los registros 6000 con los límites de corriente en 0.
-- **(b)** Dejar de escribirlos, para que el inversor dispare su propia protección por timeout de BMS (registro 324).
-
-La (b) agrega una barrera que no depende del firmware, pero puede dejar al inversor en falla y requerir un rearme. Probablemente se elija la (b); hay que verificar en el equipo cómo se recupera el inversor.
+Se descartó dejar de escribirlos para que el inversor dispare su propia protección por timeout de BMS (registro 324): agrega una barrera independiente del firmware, pero puede dejar al inversor en falla y requerir un rearme. El timeout del registro 324 sigue configurado como respaldo para el caso en que el ESP32 deje de escribir por completo (4.3).
 
 ### 4.2 Corriente de carga sin conexión
 
