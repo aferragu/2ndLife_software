@@ -31,7 +31,7 @@ Cada vuelta del `loop()` hace, en este orden:
 **Peor caso de una vuelta: 3 s.** Es el requisito que se fija:
 
 - Transacción Modbus sin respuesta: 2 s (timeout de ModbusMaster).
-- Intento de reconexión MQTT: acotado con `setSocketTimeout` y el timeout de conexión TCP en 2 s, usando la IP del servidor ya resuelta para no esperar al DNS. *A medir en el banco.*
+- Intento de reconexión MQTT: hasta 4 s (2 s para abrir la conexión TCP y 2 s de `setSocketTimeout`). El nombre del servidor se resuelve antes, sin esperar (sección 8). *A medir en el banco.*
 
 En operación normal una vuelta dura decenas de milisegundos y el control corre cada 1 s. En el peor caso corre cada 3 s, con margen frente a `bms_timeout_ms` (5 s) y a los demás tiempos de las protecciones.
 
@@ -96,6 +96,8 @@ src/
     params.*            Tabla de parámetros, validación, flash (sección 6)
     modbus_agenda.*     Agenda de Modbus (sección 3)
     readings.*          Ejecuta cada lectura y la vuelca al estado
+    client_attributes.* Estado → atributos de cliente
+    shared_attributes.* Validación de los atributos compartidos recibidos
   logic/                Código puro, probado en la PC
     bms_parser.*        Frames CAN → datos del BMS
     inverter_parser.*   Registros → datos del inversor
@@ -104,7 +106,9 @@ src/
     machines.*          Máquinas A–E (estados.md)
     protections.*       Protecciones (arquitectura.md, 4.2)
     resolver.*          Salidas a partir de máquinas y protecciones
-    telemetry_map.*     Estado → keys de telemetría y atributos (telemetria.md)
+    telemetry_map.*     Estado → keys de telemetría (telemetria.md)
+    attribute_table.*   Atributos de cliente: valor actual y último publicado
+    dns_lookup.*        Estado de una resolución DNS en curso (net/dns_async)
   drivers/              Solo hardware, sin decisiones
     can_mcp2515.*
     modbus_io.*         Lecturas y escrituras con ModbusMaster, un bus por equipo
@@ -112,9 +116,8 @@ src/
     relays.*
     display.*           Pantalla TFT
   net/
-    mqtt_client.*       Conexión y reconexión con espera creciente
-    attributes.*        Atributos compartidos entrantes, atributos de cliente salientes
-    rpc.*               reset_protection
+    mqtt_client.*       WiFi, MQTT, publicación, mensajes entrantes y RPC
+    dns_async.*         Resolución del nombre del servidor sin trabar el lazo
 include/
   pins.h                Pines (sección 9)
   credentials.example.h Plantilla; credentials.h queda fuera del repositorio
@@ -161,10 +164,12 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 
 ## 8. Red
 
-- **Conexión:** WiFi con reconexión automática; MQTT con reconexión con espera creciente (5 s, 10 s, … hasta 60 s) y `setSocketTimeout` corto, para que un intento no demore la vuelta más de un par de segundos.
+- **Conexión:** WiFi con reconexión automática; MQTT con reconexión con espera creciente. Un intento espera como máximo 2 s para abrir la conexión TCP y 2 s la respuesta del servidor. Cada intento resuelve de nuevo el nombre del servidor y se conecta a esa dirección: ThingsBoard Cloud está detrás de un balanceador y la dirección puede cambiar. La resolución no traba el lazo (`net/dns_async`): la función estándar de Arduino espera hasta 15 s si el DNS no responde, lo que pasa en cualquier corte de internet. Se le pasa el pedido a la librería de red y se revisa la respuesta en las vueltas siguientes, con un tope de 5 s. La librería guarda cada respuesta solo el tiempo que indica el DNS. Reintentos a los 5, 10, 20 y después cada 30 s.
 - **Al conectar:** suscripción a atributos compartidos y RPC, pedido de todos los atributos, publicación de todos los atributos de cliente.
-- **Telemetría:** cada `telemetry_period_ms`, tres mensajes (BMS, inversor y red, gabinete), armados por `telemetry_map` con las keys de telemetria.md. Los opcionales se habilitan con una opción de compilación.
-- **Atributos de cliente:** se compara contra lo último publicado y solo se envían los que cambiaron.
+- **Telemetría:** cada `telemetry_period_ms`, tres mensajes (BMS, inversor y red, gabinete), armados por `telemetry_map` con las keys de telemetria.md. Cada grupo se publica solo con datos válidos y recientes. Los opcionales se habilitan compilando con `-D TELEMETRY_OPTIONAL`.
+- **Atributos de cliente:** cada 1 s se compara contra lo último publicado y se envían, en un solo mensaje, los que cambiaron.
+- **Atributos compartidos:** se validan contra la tabla de parámetros, se guardan en flash los que cambiaron, y los rechazados se informan en `sys_config_rejected` como `key=valor (motivo)`. Las keys desconocidas (por ejemplo, las de v1 que sigan en ThingsBoard) se ignoran.
+- **Versión:** `sys_fw_version` sale de git al compilar (`scripts/version.py`): el tag, o el commit si no hay tag, con `-dirty` si había cambios sin commitear.
 - **RPC:** `reset_protection` lo resuelve el control, que decide si rearma; la respuesta vuelve por MQTT.
 
 ## 9. Pines
@@ -195,7 +200,7 @@ Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*.
 4. Cuando el inversor responde por primera vez, la agenda escribe la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
 5. Cuando llegan los atributos de ThingsBoard, la máquina A pasa a CONECTADO.
 
-**Watchdog.** `enableLoopWDT()` de Arduino en `setup()`: si una vuelta del `loop()` tarda más que el timeout del watchdog, el ESP32 se reinicia. Con el peor caso de 3 s por vuelta, un timeout de 10 s no se dispara en operación normal. Un reinicio tarda bastante menos que el timeout de EMS del inversor (30 s), así que no lo apaga.
+**Watchdog.** `enableLoopWDT()` de Arduino en `setup()`: si una vuelta del `loop()` tarda más que el timeout del watchdog, el ESP32 se reinicia. El timeout es de 10 s: las vueltas duran como máximo unos 4 s (sección 2). Watchdog más reinicio quedan por debajo del timeout de EMS del inversor (30 s), así que un reinicio no lo apaga.
 
 **Modo de prueba (`DRY_RUN`).** Opción de compilación en la que el resolvedor calcula todo y lo publica (por serie y como atributo de cliente), pero la agenda no agenda escrituras. Permite verificar en el equipo real que el firmware decidiría lo correcto antes de dejarlo actuar.
 

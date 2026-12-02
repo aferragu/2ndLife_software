@@ -8,7 +8,7 @@ uint32_t bit(ModbusTask t) { return 1UL << (uint8_t)t; }
 const ModbusTask PRIORITY[] = {
     ModbusTask::InvStatus, ModbusTask::InvCondition, ModbusTask::GasBlock,
     ModbusTask::InvAc,     ModbusTask::InvDc,        ModbusTask::InvGrid,
-    ModbusTask::InvGridPower,
+    ModbusTask::InvGridPower, ModbusTask::InvVersion,
 };
 
 const uint32_t INV_MEASUREMENTS = bit(ModbusTask::InvAc) | bit(ModbusTask::InvDc) |
@@ -28,7 +28,8 @@ void agenda_tick(ModbusAgenda& a, uint32_t now, const AgendaTimes& t,
 
     if (inverter_down) {
         // One attempt per cycle; no measurements until it answers again.
-        a.pending &= ~(INV_MEASUREMENTS | bit(ModbusTask::InvCondition));
+        a.pending &= ~(INV_MEASUREMENTS | bit(ModbusTask::InvCondition) |
+                       bit(ModbusTask::InvVersion));
     }
 
     if (now - a.last_inv_cycle_ms >= t.inv_cycle_ms) {
@@ -62,3 +63,5 @@ ModbusTask agenda_next(ModbusAgenda& a) {
 bool agenda_is_pending(const ModbusAgenda& a, ModbusTask task) {
     return (a.pending & bit(task)) != 0;
 }
+
+void agenda_request(ModbusAgenda& a, ModbusTask task) { a.pending |= bit(task); }

@@ -4,8 +4,7 @@
 // There is a single loop, so no locking is needed. Each module writes only
 // its own section; times are millis() values of the last valid reading.
 //
-// Sections for the network, the state machines and the outputs are added in
-// stages 3 and 4.
+// Sections for the state machines and the outputs are added in stage 4.
 
 #include <stdint.h>
 
@@ -27,6 +26,8 @@ struct InverterState {
     GridMeasurements grid;
     uint32_t grid_rx_ms = 0;
     DeviceHealth health;
+    char version[96] = {};            // inv_fw_version; empty until read
+    uint8_t version_attempts = 0;     // the read is given up after a few
 };
 
 struct GasState {
@@ -42,6 +43,13 @@ struct EnvState {
     DeviceHealth health;
 };
 
+struct CloudState {
+    bool connected = false;           // MQTT session with ThingsBoard
+    uint32_t connected_ms = 0;        // last time it was seen connected
+    uint32_t connections = 0;         // successful connections since boot
+    char config_rejected[128] = {};   // sys_config_rejected; empty if none
+};
+
 struct LoopStats {
     uint32_t passes = 0;        // since the last report
     uint32_t max_ms = 0;        // longest pass since the last report
@@ -54,5 +62,6 @@ struct SystemState {
     InverterState inverter;
     GasState gas;
     EnvState env;
+    CloudState cloud;
     LoopStats loop;
 };

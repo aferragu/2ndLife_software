@@ -2,7 +2,7 @@
 
 Lista única de lo que el ESP32 envía a ThingsBoard y de lo que recibe. El firmware, los dashboards y las cadenas de reglas se construyen contra esta lista. Complementa la sección 6 de [arquitectura.md](arquitectura.md).
 
-Estado: **propuesta**. El firmware todavía no la implementa; los nombres actuales del código se listan al final para la migración.
+Estado: el firmware v2 implementa desde la etapa 3 la telemetría, los atributos compartidos, el RPC y los atributos de cliente que vienen de las lecturas. Los que calculan las máquinas de estados y las protecciones (`off_grid`, `sys_safe_mode`, `sys_thermal_state`, `bat_state`, `prot_*`, `inv_shutdown`) se agregan en la etapa 4, y hasta entonces `reset_protection` responde que no está disponible. La sección 8 lista los nombres del firmware v1, para la migración.
 
 ## 1. Convenciones
 
@@ -151,14 +151,14 @@ Deben cumplir `soc_min_pct < soc_min_offgrid_pct`.
 
 ### 5.2 Térmicos
 
-| Key | Unidad | Default | Descripción |
-| --- | --- | --- | --- |
-| `cool_on_c` | °C | 35 | Enciende ventiladores |
-| `cool_off_c` | °C | 30 | Apaga ventiladores |
-| `cool_pot_c` | °C | 50 | Temperatura alta (`prot_temp_high`) |
-| `cool_critical_c` | °C | 60 | Temperatura crítica (`prot_temp_critical`) |
+| Key | Unidad | Default | Rango | Descripción |
+| --- | --- | --- | --- | --- |
+| `cool_on_c` | °C | 35 | 25–60 | Por encima, se encienden los ventiladores |
+| `cool_off_c` | °C | 30 | 20–55 | Por debajo, se apagan los ventiladores |
+| `cool_pot_c` | °C | 50 | 35–70 | Por encima, aviso de temperatura alta a ThingsBoard (`prot_temp_high`) |
+| `cool_critical_c` | °C | 60 | 40–80 | Por encima, apagado del inversor con latch (`prot_temp_critical`) |
 
-Se comparan contra el máximo entre la temperatura ambiente y la máxima de celda (sección 4.3 de arquitectura.md). Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c`. Rangos *a definir*. Sin heating por ahora, así que no hay umbrales de placas.
+Se comparan contra el máximo entre la temperatura ambiente y la máxima de celda (sección 4.3 de arquitectura.md). Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c`. Los rangos son los límites que el firmware acepta desde ThingsBoard; un valor fuera de rango se rechaza. Defaults y rangos *a confirmar con Sebastián*. Sin heating por ahora, así que no hay umbrales de placas.
 
 ### 5.3 Tiempos
 
