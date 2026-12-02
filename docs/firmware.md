@@ -26,12 +26,14 @@ Cada vuelta del `loop()` hace, en este orden:
 | 5. Red | `mqtt.loop()`; si toca, publicar telemetría o atributos cambiados; si no hay conexión y toca, un intento de reconexión | Acotado: ver abajo |
 | 6. Pantalla | Si pasó 1 s: redibujar solo lo que cambió | Poco |
 
-**Una sola espera por vuelta.** En una vuelta en la que se intenta reconectar MQTT no se hace la transacción Modbus (paso 3), y viceversa. Así las dos esperas posibles nunca se suman.
+**Una sola espera por vuelta.** En una vuelta en la que se intenta reconectar MQTT (o resolver la dirección del servidor) no se hace la transacción Modbus (paso 3), y viceversa. Así las esperas nunca se suman.
 
 **Peor caso de una vuelta: 3 s.** Es el requisito que se fija:
 
 - Transacción Modbus sin respuesta: 2 s (timeout de ModbusMaster).
-- Intento de reconexión MQTT: acotado con `setSocketTimeout` y el timeout de conexión TCP en 2 s, usando la IP del servidor ya resuelta para no esperar al DNS. *A medir en el banco.*
+- Intento de reconexión MQTT: hasta 4 s (2 s para abrir la conexión TCP y 2 s de `setSocketTimeout`), usando la IP del servidor ya resuelta para no esperar al DNS. *A medir en el banco.*
+
+**Excepción: resolver la dirección del servidor.** Se usa la función estándar de Arduino (`WiFi.hostByName`), que puede esperar hasta 15 s si hay WiFi pero el DNS no responde (por ejemplo, internet caído al arrancar). Pasa solo cuando todavía no se tiene la dirección: al arrancar y después de 10 conexiones fallidas seguidas. El watchdog se fija en 20 s para cubrirla. *A revisar en la etapa 5:* una vuelta de 15 s supera el timeout de BMS del inversor (10 s), que dejaría de usar la batería hasta la siguiente escritura de los registros 6000.
 
 En operación normal una vuelta dura decenas de milisegundos y el control corre cada 1 s. En el peor caso corre cada 3 s, con margen frente a `bms_timeout_ms` (5 s) y a los demás tiempos de las protecciones.
 
@@ -162,7 +164,7 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 
 ## 8. Red
 
-- **Conexión:** WiFi con reconexión automática; MQTT con reconexión con espera creciente (5 s, 10 s, … hasta 60 s). Un intento espera como máximo 2 s para abrir la conexión TCP y 2 s la respuesta del servidor. El nombre del servidor se resuelve sin bloquear (la función de Arduino puede esperar 15 s, más que el watchdog) y la dirección se guarda; se vuelve a resolver solo si los intentos siguen fallando.
+- **Conexión:** WiFi con reconexión automática; MQTT con reconexión con espera creciente (5 s, 10 s, … hasta 60 s). Un intento espera como máximo 2 s para abrir la conexión TCP y 2 s la respuesta del servidor. El nombre del servidor se resuelve con la función estándar de Arduino, en una vuelta aparte, y la dirección se guarda; se vuelve a resolver después de 10 conexiones fallidas seguidas, por si cambió (ver la excepción de la sección 2).
 - **Al conectar:** suscripción a atributos compartidos y RPC, pedido de todos los atributos, publicación de todos los atributos de cliente.
 - **Telemetría:** cada `telemetry_period_ms`, tres mensajes (BMS, inversor y red, gabinete), armados por `telemetry_map` con las keys de telemetria.md. Cada grupo se publica solo con datos válidos y recientes. Los opcionales se habilitan compilando con `-D TELEMETRY_OPTIONAL`.
 - **Atributos de cliente:** cada 1 s se compara contra lo último publicado y se envían, en un solo mensaje, los que cambiaron.
@@ -198,7 +200,7 @@ Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*.
 4. Cuando el inversor responde por primera vez, la agenda escribe la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
 5. Cuando llegan los atributos de ThingsBoard, la máquina A pasa a CONECTADO.
 
-**Watchdog.** `enableLoopWDT()` de Arduino en `setup()`: si una vuelta del `loop()` tarda más que el timeout del watchdog, el ESP32 se reinicia. Con el peor caso de 3 s por vuelta, un timeout de 10 s no se dispara en operación normal. Un reinicio tarda bastante menos que el timeout de EMS del inversor (30 s), así que no lo apaga.
+**Watchdog.** `enableLoopWDT()` de Arduino en `setup()`: si una vuelta del `loop()` tarda más que el timeout del watchdog, el ESP32 se reinicia. El timeout es de 20 s, para cubrir la vuelta que resuelve la dirección del servidor (hasta 15 s, sección 2); las demás vueltas duran como máximo unos 4 s. Watchdog más reinicio quedan por debajo del timeout de EMS del inversor (30 s), así que un reinicio no lo apaga.
 
 **Modo de prueba (`DRY_RUN`).** Opción de compilación en la que el resolvedor calcula todo y lo publica (por serie y como atributo de cliente), pero la agenda no agenda escrituras. Permite verificar en el equipo real que el firmware decidiría lo correcto antes de dejarlo actuar.
 

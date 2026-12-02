@@ -29,10 +29,11 @@
 
 namespace {
 
-// The worst pass is about 3 s (one Modbus timeout of 2 s plus the rest);
-// a pass longer than this restarts the ESP32. A restart takes far less than
-// the inverter EMS timeout (30 s), so it does not stop the inverter.
-constexpr uint32_t WATCHDOG_TIMEOUT_S = 10;
+// A pass longer than this restarts the ESP32. The longest normal pass is the
+// one that resolves the ThingsBoard address: up to 15 s if the DNS server does
+// not answer (net/mqtt_client). Watchdog plus restart stay below the inverter
+// EMS timeout (30 s), so a restart does not stop the inverter.
+constexpr uint32_t WATCHDOG_TIMEOUT_S = 20;
 
 constexpr uint32_t DHT_PERIOD_MS = 3000;
 constexpr uint32_t REPORT_PERIOD_MS = 10000;

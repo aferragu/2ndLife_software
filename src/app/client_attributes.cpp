@@ -29,7 +29,6 @@ void client_attributes_update(const SystemState& s, uint32_t now_ms,
 
     attr_set_text(t, ClientAttr::SysFwVersion, fw_version);
     if (inv.version[0] != '\0') attr_set_text(t, ClientAttr::InvFwVersion, inv.version);
-    if (s.cloud.config_rejected[0] != '\0') {
-        attr_set_text(t, ClientAttr::SysConfigRejected, s.cloud.config_rejected);
-    }
+    // Empty when the last message had no rejected values.
+    attr_set_text(t, ClientAttr::SysConfigRejected, s.cloud.config_rejected);
 }

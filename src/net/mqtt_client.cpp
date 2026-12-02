@@ -4,7 +4,6 @@
 #include <ArduinoJson.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
-#include <lwip/dns.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,31 +63,29 @@ bool was_connected = false;
 // functions never run nested.
 char payload[MQTT_BUFFER_SIZE];
 
-// --- DNS ------------------------------------------------------------------
-// The server name is resolved without blocking: WiFi.hostByName() can wait up
-// to 15 s if the DNS server does not answer, longer than the watchdog. lwIP
-// calls dns_found() from its own task when the answer arrives; the address is
-// then kept, and resolved again only if connections keep failing.
+// --- Server address -----------------------------------------------------------
+// Resolved once with the standard WiFi.hostByName() and kept: it can wait up
+// to 15 s when the DNS server does not answer (the watchdog allows 20 s), so
+// it runs in its own pass and is repeated only after many failed connections,
+// in case the server address changed.
 
-volatile uint32_t server_ip = 0;     // 0: not resolved
-volatile bool dns_in_progress = false;
+constexpr uint8_t FAILURES_BEFORE_RESOLVING_AGAIN = 10;
 
-void dns_found(const char*, const ip_addr_t* addr, void*) {
-    if (addr != nullptr && IP_IS_V4(addr)) server_ip = ip4_addr_get_u32(ip_2_ip4(addr));
-    dns_in_progress = false;
-}
+IPAddress server_ip;  // 0.0.0.0: not resolved
+uint8_t failed_connections = 0;
 
-void dns_start() {
-    if (dns_in_progress) return;
-    ip_addr_t addr;
-    dns_in_progress = true;
-    const err_t err = dns_gethostbyname(TB_HOST, &addr, dns_found, nullptr);
-    if (err == ERR_OK) {  // answer already in the lwIP cache
-        if (IP_IS_V4(&addr)) server_ip = ip4_addr_get_u32(ip_2_ip4(&addr));
-        dns_in_progress = false;
-    } else if (err != ERR_INPROGRESS) {
-        dns_in_progress = false;
+bool resolved() { return (uint32_t)server_ip != 0; }
+
+void resolve_server() {
+    IPAddress ip;
+    if (WiFi.hostByName(TB_HOST, ip) == 1 && (uint32_t)ip != 0) {
+        server_ip = ip;
+        Serial.printf("[mqtt] %s is %s\n", TB_HOST, server_ip.toString().c_str());
+        return;
     }
+    Serial.printf("[mqtt] could not resolve %s, next try in %lu s\n", TB_HOST,
+                  (unsigned long)(retry_delay_ms / 1000));
+    retry_delay_ms = retry_delay_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : retry_delay_ms * 2;
 }
 
 // --- Publishing -------------------------------------------------------------
@@ -192,10 +189,9 @@ void handle_shared_attributes(JsonObject obj) {
         params_save_changes(before, s.params);
         Serial.printf("[mqtt] %u shared attributes applied\n", (unsigned)applied);
     }
-    if (rejected[0] != '\0') {
-        strncpy(s.cloud.config_rejected, rejected, sizeof(s.cloud.config_rejected) - 1);
-        Serial.printf("[mqtt] rejected: %s\n", rejected);
-    }
+    // The last message decides: empty if nothing was rejected.
+    strncpy(s.cloud.config_rejected, rejected, sizeof(s.cloud.config_rejected) - 1);
+    if (rejected[0] != '\0') Serial.printf("[mqtt] rejected: %s\n", rejected);
 }
 
 void handle_rpc(const char* request_id, JsonDocument& request) {
@@ -264,21 +260,29 @@ void on_connected(uint32_t now) {
     last_telemetry_ms = now;
 }
 
+// One blocking step per call: resolve the address or connect.
 void try_connect(uint32_t now) {
     attempted = true;
     last_attempt_ms = now;
+    if (!resolved()) {
+        resolve_server();
+        return;
+    }
     char client_id[32];
     snprintf(client_id, sizeof(client_id), "2ndlife-%012llx", ESP.getEfuseMac());
-    mqtt.setServer(IPAddress((uint32_t)server_ip), TB_PORT);
+    mqtt.setServer(server_ip, TB_PORT);
     if (mqtt.connect(client_id, TB_ACCESS_TOKEN, nullptr)) {
+        failed_connections = 0;
         on_connected(millis());
         return;
     }
     Serial.printf("[mqtt] connection failed (state %d), next try in %lu s\n", mqtt.state(),
                   (unsigned long)(retry_delay_ms / 1000));
     retry_delay_ms = retry_delay_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : retry_delay_ms * 2;
-    // After repeated failures the address may have changed: resolve it again.
-    if (retry_delay_ms == RETRY_MAX_MS) server_ip = 0;
+    if (++failed_connections >= FAILURES_BEFORE_RESOLVING_AGAIN) {
+        failed_connections = 0;
+        server_ip = IPAddress((uint32_t)0);
+    }
 }
 
 }  // namespace
@@ -298,7 +302,7 @@ void net_init(SystemState& s, const char* version) {
 }
 
 bool net_connect_due(uint32_t now_ms) {
-    if (mqtt.connected() || WiFi.status() != WL_CONNECTED || server_ip == 0) return false;
+    if (mqtt.connected() || WiFi.status() != WL_CONNECTED) return false;
     return !attempted || now_ms - last_attempt_ms >= retry_delay_ms;
 }
 
@@ -318,12 +322,7 @@ void net_loop(uint32_t now_ms) {
     s.cloud.connected = connected;
 
     if (!connected) {
-        if (WiFi.status() != WL_CONNECTED) return;
-        if (server_ip == 0) {
-            dns_start();
-        } else if (net_connect_due(now_ms)) {
-            try_connect(now_ms);
-        }
+        if (net_connect_due(now_ms)) try_connect(now_ms);
         return;
     }
 

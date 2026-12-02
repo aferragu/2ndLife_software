@@ -121,7 +121,7 @@ void test_client_attributes_from_state() {
     TEST_ASSERT_FALSE(t.current[(size_t)ClientAttr::BmsDataOk].b);
     TEST_ASSERT_FALSE(attr_pending(t, ClientAttr::InvRunning));
     TEST_ASSERT_FALSE(attr_pending(t, ClientAttr::BmsChargeCutoffV));
-    TEST_ASSERT_FALSE(attr_pending(t, ClientAttr::SysConfigRejected));
+    TEST_ASSERT_EQUAL_STRING("", t.current[(size_t)ClientAttr::SysConfigRejected].text);
     TEST_ASSERT_EQUAL_STRING("v2.0", t.current[(size_t)ClientAttr::SysFwVersion].text);
 
     health_record(s.inverter.health, true, 3);
