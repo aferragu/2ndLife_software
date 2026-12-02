@@ -7,7 +7,6 @@
 
 #include <Arduino.h>
 #include <SPI.h>
-#include <esp_idf_version.h>
 #include <esp_task_wdt.h>
 
 #include "app/modbus_agenda.h"
@@ -36,18 +35,10 @@ uint32_t last_dht_ms = 0;
 uint32_t last_report_ms = 0;
 
 // Loop watchdog: the Arduino core feeds it between passes of loop().
+// esp_task_wdt_init() with (timeout, panic) is the Arduino core 2 API, the
+// one of the pinned platform (platformio.ini).
 void start_watchdog() {
-#if ESP_IDF_VERSION_MAJOR >= 5
-    // Arduino core 3: the watchdog is already running; only its timeout
-    // changes. Same idle task check as the core default (CPU 0).
-    esp_task_wdt_config_t cfg;
-    cfg.timeout_ms = WATCHDOG_TIMEOUT_S * 1000;
-    cfg.idle_core_mask = 1 << 0;
-    cfg.trigger_panic = true;
-    esp_task_wdt_reconfigure(&cfg);
-#else
     esp_task_wdt_init(WATCHDOG_TIMEOUT_S, true);
-#endif
     enableLoopWDT();
 }
 
