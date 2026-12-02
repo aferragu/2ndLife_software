@@ -59,11 +59,11 @@ El ESP32 hace lo simétrico de su lado: sin ThingsBoard, toma de la red `safe_li
 
 ### R2 y R3 — Límite del cargador
 
-Un único nodo calcula el límite de potencia del cargador, `evse_limit_kw`, como el **mínimo** de los límites que aplican. Se recalcula cada vez que cambia alguna entrada: `evse_mode`, `off_grid`, `prot_temp_high`, `prot_soc_min_offgrid`, `limit_power` o los atributos compartidos de potencia segura. Es el equivalente del resolvedor del ESP32: una sola regla decide, con un orden fijo.
+Un único nodo calcula el límite de potencia del cargador, `evse_limit_kw`, como el **mínimo** de los límites que aplican. Se recalcula cada vez que cambia alguna entrada: `evse_mode`, `off_grid`, `prot_temp_high`, `inv_shutdown`, `limit_power` o los atributos compartidos de potencia segura. Es el equivalente del resolvedor del ESP32: una sola regla decide, con un orden fijo.
 
 | Condición | Límite del cargador |
 | --- | --- |
-| `prot_soc_min_offgrid = true` | 0 (el inversor está apagado; el cargador ya no tiene alimentación) |
+| `inv_shutdown = true` | 0: el ESP32 apagó el inversor por una protección (gas, temperatura crítica o SOC bajo en isla) y el cargador tiene que cortar. Las protecciones de gas y temperatura crítica quedan con latch hasta un rearme manual (`reset_protection`), y además disparan su alarma en R7 |
 | `evse_mode = SAFE` y último `off_grid = true` | `safe_limit_power_offgrid` |
 | `evse_mode = SAFE` | `safe_limit_power` |
 | `off_grid = true` | `safe_limit_power_offgrid` |

@@ -8,10 +8,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Attributes published since stage 3. The ones computed by the state
-// machines and protections (off_grid, sys_safe_mode, prot_*, ...) are added
-// in stage 4.
 enum class ClientAttr : uint8_t {
+    // From the readings
+
     BmsDataOk,
     InvCommOk,
     EnvSensorOk,
@@ -25,6 +24,17 @@ enum class ClientAttr : uint8_t {
     SysFwVersion,
     InvFwVersion,
     SysConfigRejected,
+    // From the state machines and protections (estados.md)
+    OffGrid,
+    SysSafeMode,
+    SysThermalState,
+    BatState,
+    ProtTempHigh,
+    ProtTempCritical,
+    ProtGas,
+    ProtSocMin,
+    ProtSocMinOffgrid,
+    InvShutdown,
     Count
 };
 

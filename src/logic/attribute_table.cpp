@@ -18,6 +18,16 @@ const char* const KEYS[CLIENT_ATTR_COUNT] = {
     "sys_fw_version",
     "inv_fw_version",
     "sys_config_rejected",
+    "off_grid",
+    "sys_safe_mode",
+    "sys_thermal_state",
+    "bat_state",
+    "prot_temp_high",
+    "prot_temp_critical",
+    "prot_gas",
+    "prot_soc_min",
+    "prot_soc_min_offgrid",
+    "inv_shutdown",
 };
 
 bool same(const AttrValue& x, const AttrValue& y) {

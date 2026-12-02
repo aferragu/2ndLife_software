@@ -36,7 +36,6 @@ const ParamDef DEFS[PARAM_COUNT] = {
     {"cloud_timeout_ms",           "cloud_to", 30000,   10000,    120000,    true},
     {"sensor_fail_count",          "fail_n",  3,        1,        10,        true},
     {"bat_idle_current_a",         "idle_a",  2,        0.5f,     10,        false},
-    {"thermal_rearm_ms",           "rearm_ms", 300000,  60000,    3600000,   true},
     {"offgrid_confirm_ms",         "og_ms",   5000,     1000,     30000,     true},
 
     {"inv_cfg_three_phase_mode",   "i_3ph",   1,        0,        1,         true},

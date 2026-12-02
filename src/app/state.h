@@ -4,10 +4,12 @@
 // There is a single loop, so no locking is needed. Each module writes only
 // its own section; times are millis() values of the last valid reading.
 //
-// Sections for the state machines and the outputs are added in stage 4.
+// The control section (machines, protections, outputs) is written only by
+// app/control.
 
 #include <stdint.h>
 
+#include "app/control.h"
 #include "app/params.h"
 #include "logic/bms_parser.h"
 #include "logic/device_health.h"
@@ -47,6 +49,7 @@ struct CloudState {
     bool connected = false;           // MQTT session with ThingsBoard
     uint32_t connected_ms = 0;        // last time it was seen connected
     uint32_t connections = 0;         // successful connections since boot
+    uint32_t attr_responses = 0;      // shared attribute responses with limit_power
     char config_rejected[128] = {};   // sys_config_rejected; empty if none
 };
 
@@ -63,5 +66,6 @@ struct SystemState {
     GasState gas;
     EnvState env;
     CloudState cloud;
+    ControlState control;
     LoopStats loop;
 };

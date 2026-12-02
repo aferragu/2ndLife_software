@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "app/client_attributes.h"
+#include "app/control.h"
 #include "app/params_store.h"
 #include "app/shared_attributes.h"
 #include "credentials.h"
@@ -184,9 +185,10 @@ void handle_rpc(const char* request_id, JsonDocument& request) {
     const char* method = request["method"] | "";
     JsonDocument response;
     if (strcmp(method, "reset_protection") == 0) {
-        // The protections are added in stage 4.
-        response["ok"] = false;
-        response["error"] = "protections not implemented yet";
+        const char* target = request["params"]["target"] | "";
+        const ResetResult r = control_reset(*state, target);
+        response["ok"] = r == ResetResult::Done;
+        response["result"] = reset_result_text(r);
     } else {
         response["ok"] = false;
         response["error"] = "unknown method";
@@ -208,7 +210,11 @@ void on_message(char* topic, uint8_t* data, unsigned int length) {
     if (strcmp(topic, TOPIC_ATTRIBUTES) == 0) {
         handle_shared_attributes(doc.as<JsonObject>());
     } else if (strncmp(topic, TOPIC_ATTR_RESPONSE, strlen(TOPIC_ATTR_RESPONSE)) == 0) {
-        handle_shared_attributes(doc["shared"].as<JsonObject>());
+        JsonObject shared = doc["shared"].as<JsonObject>();
+        // The control leaves safe mode only with the configuration from
+        // ThingsBoard: a response that includes limit_power (estados.md, 2.1).
+        if (!shared["limit_power"].isNull()) state->cloud.attr_responses++;
+        handle_shared_attributes(shared);
     } else if (strncmp(topic, TOPIC_RPC_REQUEST, strlen(TOPIC_RPC_REQUEST)) == 0) {
         handle_rpc(topic + strlen(TOPIC_RPC_REQUEST), doc);
     }
