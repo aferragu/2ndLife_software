@@ -33,6 +33,10 @@ void healthy() {
     b.max_charge_a = 50;
     b.max_discharge_a = 81;
     b.temp_cell_max_c = 25;
+    b.soh_pct = 100;
+    b.current_a = -12.5f;
+    b.charge_cutoff_v = 373;
+    b.discharge_cutoff_v = 265;
     b.status = BmsStatus::Idle;
     for (int f = 0; f < BMS_FRAME_COUNT; f++) b.rx_ms[f] = now;
     b.received_mask = (1u << BMS_FRAME_COUNT) - 1;
@@ -70,6 +74,13 @@ int write_all(uint16_t* order, int max) {
 
 }  // namespace
 
+void test_every_register_fits_in_the_table() {
+    healthy();
+    // 5 configuration + 8 mode + 11 battery block + 763, 764, 353, power.
+    TEST_ASSERT_EQUAL(28, t.count);
+    TEST_ASSERT_TRUE(index_of(reg::POWER_ON) >= 0);
+}
+
 void test_values_from_outputs_and_parameters() {
     healthy();
     TEST_ASSERT_EQUAL(-350, value_of(reg::GRID_POWER_SETPOINT));  // -limit_power, 35 kW
@@ -79,6 +90,12 @@ void test_values_from_outputs_and_parameters() {
     TEST_ASSERT_EQUAL(500, value_of(reg::BMS_MAX_CHARGE_CURRENT));
     TEST_ASSERT_EQUAL(810, value_of(reg::BMS_MAX_DISCHARGE_CURRENT));
     TEST_ASSERT_EQUAL(500, value_of(reg::BMS_MAX_CHARGE_POWER));  // 50 kW
+    TEST_ASSERT_EQUAL(3500, value_of(reg::BMS_VOLTAGE));          // 350.0 V
+    TEST_ASSERT_EQUAL(-125, value_of(reg::BMS_CURRENT));          // -12.5 A
+    TEST_ASSERT_EQUAL(250, value_of(reg::BMS_TEMPERATURE));       // 25.0 C
+    TEST_ASSERT_EQUAL(1000, value_of(reg::BMS_SOH));              // 100.0 %
+    TEST_ASSERT_EQUAL(3730, value_of(reg::BMS_CHARGE_CUTOFF_V));
+    TEST_ASSERT_EQUAL(2650, value_of(reg::BMS_DISCHARGE_CUTOFF_V));
     TEST_ASSERT_EQUAL(1, value_of(reg::POWER_ON));
     TEST_ASSERT_EQUAL(300, value_of(reg::EMS_TIMEOUT));           // 30 s in 0.1 s
     TEST_ASSERT_EQUAL(10, value_of(reg::BMS_TIMEOUT));
@@ -190,7 +207,9 @@ void test_bms_invalid_keeps_soc_with_currents_zero() {
     TEST_ASSERT_EQUAL(500, value_of(reg::BMS_SOC));
     TEST_ASSERT_EQUAL(0, value_of(reg::BMS_MAX_CHARGE_CURRENT));
     TEST_ASSERT_EQUAL(0, value_of(reg::BMS_MAX_DISCHARGE_CURRENT));
+    TEST_ASSERT_EQUAL(0, value_of(reg::BMS_CURRENT));
     TEST_ASSERT_EQUAL(0, value_of(reg::MAX_CHARGE_CURRENT));
+    TEST_ASSERT_EQUAL(3500, value_of(reg::BMS_VOLTAGE));  // last valid
 }
 
 void test_failed_write_is_retried() {
@@ -202,6 +221,7 @@ void test_failed_write_is_retried() {
 
 int main(int, char**) {
     UNITY_BEGIN();
+    RUN_TEST(test_every_register_fits_in_the_table);
     RUN_TEST(test_values_from_outputs_and_parameters);
     RUN_TEST(test_startup_sequence_ends_with_power_on);
     RUN_TEST(test_only_changes_then_refresh_by_period);

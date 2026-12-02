@@ -43,6 +43,8 @@ constexpr uint16_t BMS_MAX_CHARGE_CURRENT = 6005;
 constexpr uint16_t BMS_MAX_DISCHARGE_CURRENT = 6006;
 constexpr uint16_t BMS_MAX_CHARGE_POWER = 6007;     // kW, 0.1 kW
 constexpr uint16_t BMS_MAX_DISCHARGE_POWER = 6008;  // kW, 0.1 kW
+constexpr uint16_t BMS_CHARGE_CUTOFF_V = 6009;      // V, 0.1 V
+constexpr uint16_t BMS_DISCHARGE_CUTOFF_V = 6010;   // V, 0.1 V
 
 // --- Write: configuration --------------------------------------------------
 constexpr uint16_t BMS_TIMEOUT = 324;          // s, 0 = disabled

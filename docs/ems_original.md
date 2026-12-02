@@ -136,6 +136,7 @@ Lo que el firmware hace distinto de lo que muestran las capturas. Si algo falla 
 | --- | --- | --- | --- |
 | Encendido (650) | `650 = 1` en cada ciclo | 650 o 651 al cambiar, y refresco cada 5 s | Menos escrituras; el apagado por protección necesita 651 |
 | Control (763, 764, 353, 6003, 6005, 6006) | En cada ciclo | Al cambiar, y refresco cada 5 s | Menos escrituras por segundo |
+| Bloque de batería | Solo 6003, 6005 y 6006 | Completo, de 6000 a 6010 (tensión, corriente, temperatura, SOC, SOH, corrientes y potencias máximas, cortes) | Prueba de un pasamanos más completo; si el inversor se comporta raro, se vuelve a los tres registros del EMS original. El signo de 6001 (positivo = carga) está sin verificar |
 | 6007 y 6008 | No los escribe | Siempre, con `bat_max_charge_kw` y `bat_max_discharge_kw` | En el banco quedó un remanente de 10 kW (sección 7) |
 | 655 (pase automático a isla) | No lo escribe | Siempre 0 (automático) | v1 lo dejó en 1 en el banco, y el inversor guarda el valor |
 | 324, 331, 339 (timeouts de BMS y EMS) | No los escribe | Cada 10 s | Protección si el ESP32 deja de escribir (estados.md, 4.3) |

@@ -31,13 +31,21 @@ void inverter_writes_init(WriteTable& t) {
     write_add(t, reg::BMS_TIMEOUT, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
     write_add(t, reg::EMS_TIMEOUT, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
     write_add(t, reg::EMS_TIMEOUT_ACTION, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
-    // Battery block: what the original EMS writes (6003, 6005, 6006), plus
-    // the power limits 6007 and 6008.
+    // Battery block. The original EMS writes only 6003, 6005 and 6006; the
+    // rest of the block (6000-6010) is written too, as a test of a more
+    // complete hand-over: if the inverter misbehaves, these go first
+    // (ems_original.md, section 8).
+    write_add(t, reg::BMS_VOLTAGE, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
+    write_add(t, reg::BMS_CURRENT, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
+    write_add(t, reg::BMS_TEMPERATURE, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
     write_add(t, reg::BMS_SOC, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
+    write_add(t, reg::BMS_SOH, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
     write_add(t, reg::BMS_MAX_CHARGE_CURRENT, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
     write_add(t, reg::BMS_MAX_DISCHARGE_CURRENT, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
     write_add(t, reg::BMS_MAX_CHARGE_POWER, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
     write_add(t, reg::BMS_MAX_DISCHARGE_POWER, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
+    write_add(t, reg::BMS_CHARGE_CUTOFF_V, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
+    write_add(t, reg::BMS_DISCHARGE_CUTOFF_V, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
     // Limits, setpoint, and power on/off last.
     write_add(t, reg::MAX_DISCHARGE_CURRENT, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
     write_add(t, reg::MAX_CHARGE_CURRENT, WriteGroup::Control, WRITE_CONTROL_PERIOD_MS);
@@ -72,16 +80,25 @@ void inverter_writes_update(WriteTable& t, const SystemState& s) {
     // BMS invalid, the last SOC with the currents at 0 (estados.md, 4.1).
     const bool bms_known = c.bms_seen_valid;
     const BmsData& b = s.bms;
+    const bool valid = o.bms_passthrough_valid;
+    write_set(t, reg::BMS_VOLTAGE, raw(b.voltage_v, scale::VOLTAGE_V), bms_known);
+    // Sign as the BMS sends it (positive = charging): to be checked on the
+    // bench, the protocol does not say which one the inverter expects.
+    write_set(t, reg::BMS_CURRENT, valid ? raw(b.current_a, scale::CURRENT_A) : 0, bms_known);
+    write_set(t, reg::BMS_TEMPERATURE, raw(b.temp_cell_max_c, 0.1f), bms_known);  // hottest cell
     write_set(t, reg::BMS_SOC, (int32_t)lroundf(b.soc_pct * 10), bms_known);  // 0.1 %
-    write_set(t, reg::BMS_MAX_CHARGE_CURRENT,
-              o.bms_passthrough_valid ? raw(b.max_charge_a, scale::CURRENT_LIMIT_A) : 0, bms_known);
-    write_set(t, reg::BMS_MAX_DISCHARGE_CURRENT,
-              o.bms_passthrough_valid ? raw(b.max_discharge_a, scale::CURRENT_LIMIT_A) : 0,
+    write_set(t, reg::BMS_SOH, (int32_t)lroundf(b.soh_pct * 10), bms_known);  // 0.1 %
+    write_set(t, reg::BMS_MAX_CHARGE_CURRENT, valid ? raw(b.max_charge_a, scale::CURRENT_LIMIT_A) : 0,
               bms_known);
+    write_set(t, reg::BMS_MAX_DISCHARGE_CURRENT,
+              valid ? raw(b.max_discharge_a, scale::CURRENT_LIMIT_A) : 0, bms_known);
     write_set(t, reg::BMS_MAX_CHARGE_POWER,
               raw(p.get(ParamId::BatMaxChargeKw), scale::POWER_LIMIT_KW), bms_known);
     write_set(t, reg::BMS_MAX_DISCHARGE_POWER,
               raw(p.get(ParamId::BatMaxDischargeKw), scale::POWER_LIMIT_KW), bms_known);
+    write_set(t, reg::BMS_CHARGE_CUTOFF_V, raw(b.charge_cutoff_v, scale::VOLTAGE_V), bms_known);
+    write_set(t, reg::BMS_DISCHARGE_CUTOFF_V, raw(b.discharge_cutoff_v, scale::VOLTAGE_V),
+              bms_known);
 
     write_set(t, reg::MAX_DISCHARGE_CURRENT, raw(o.max_discharge_a, scale::CURRENT_LIMIT_A));
     write_set(t, reg::MAX_CHARGE_CURRENT, raw(o.max_charge_a, scale::CURRENT_LIMIT_A));

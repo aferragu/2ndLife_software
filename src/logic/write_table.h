@@ -28,7 +28,7 @@ struct WriteEntry {
     uint32_t written_ms = 0;
 };
 
-constexpr int WRITE_TABLE_MAX = 24;
+constexpr int WRITE_TABLE_MAX = 32;  // the table has 28 registers; a test checks they all fit
 
 struct WriteTable {
     WriteEntry entries[WRITE_TABLE_MAX];
