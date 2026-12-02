@@ -134,6 +134,15 @@ void test_bms_timeout_must_be_below_inverter_bms_timeout() {
     TEST_ASSERT_EQUAL_FLOAT(10, p.get(ParamId::InvCfgBmsTimeoutS));
 }
 
+void test_temperature_protection_capped_at_60() {
+    Params p = params_defaults();
+    ParamUpdate u[] = {{"cool_critical_c", 61}, {"cool_pot_c", 61}};
+    TEST_ASSERT_EQUAL(0, params_apply(p, u, 2));
+    TEST_ASSERT_EQUAL((int)ParamStatus::OutOfRange, (int)u[0].status);
+    TEST_ASSERT_EQUAL((int)ParamStatus::OutOfRange, (int)u[1].status);
+    TEST_ASSERT_EQUAL_FLOAT(60, p.get(ParamId::CoolCriticalC));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_defaults_are_valid_and_consistent);
@@ -149,5 +158,6 @@ int main() {
     RUN_TEST(test_consistent_change_of_several_values);
     RUN_TEST(test_chained_rules_settle_on_a_consistent_set);
     RUN_TEST(test_bms_timeout_must_be_below_inverter_bms_timeout);
+    RUN_TEST(test_temperature_protection_capped_at_60);
     return UNITY_END();
 }

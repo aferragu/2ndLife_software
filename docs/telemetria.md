@@ -155,10 +155,10 @@ Deben cumplir `soc_min_pct < soc_min_offgrid_pct`.
 | --- | --- | --- | --- | --- |
 | `cool_on_c` | °C | 35 | 25–60 | Por encima, se encienden los ventiladores |
 | `cool_off_c` | °C | 30 | 20–55 | Por debajo, se apagan los ventiladores |
-| `cool_pot_c` | °C | 50 | 35–70 | Por encima, aviso de temperatura alta a ThingsBoard (`prot_temp_high`) |
-| `cool_critical_c` | °C | 60 | 40–80 | Por encima, apagado del inversor con latch (`prot_temp_critical`) |
+| `cool_pot_c` | °C | 50 | 35–60 | Por encima, aviso de temperatura alta a ThingsBoard (`prot_temp_high`) |
+| `cool_critical_c` | °C | 60 | 40–60 | Por encima, apagado del inversor con latch (`prot_temp_critical`) |
 
-Se comparan contra el máximo entre la temperatura ambiente y la máxima de celda (sección 4.3 de arquitectura.md). Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c`. Los rangos son los límites que el firmware acepta desde ThingsBoard; un valor fuera de rango se rechaza. Defaults y rangos *a confirmar con Sebastián*. Sin heating por ahora, así que no hay umbrales de placas.
+Se comparan contra el máximo entre la temperatura ambiente y la máxima de celda (sección 4.3 de arquitectura.md). Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c`. Los rangos son los límites que el firmware acepta desde ThingsBoard; un valor fuera de rango se rechaza. Los topes de `cool_pot_c` y `cool_critical_c` están en 60 °C por ahora, para que un valor puesto desde ThingsBoard no lleve la protección por encima de lo que probablemente aguantan las celdas (55–60 °C en LFP). Defaults y rangos *a confirmar con Sebastián*. Sin heating por ahora, así que no hay umbrales de placas.
 
 ### 5.3 Tiempos
 
