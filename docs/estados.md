@@ -34,7 +34,7 @@ stateDiagram-v2
 | CONECTADO | Aplica lo que manda ThingsBoard, saturado por las protecciones |
 | SIN_NUBE | Modo seguro: `safe_limit_power` y el último `charge_current_a` recibido |
 
-ARRANQUE y SIN_NUBE se reportan con `sys_safe_mode = true`. Para salir de ARRANQUE no alcanza con conectar: tiene que llegar la respuesta de ThingsBoard a los atributos compartidos, con al menos `limit_power`. Sirve de chequeo de que la plataforma está bien configurada; un dispositivo sin atributos cargados se queda en modo seguro.
+ARRANQUE y SIN_NUBE se reportan con `sys_safe_mode = true`. Para salir de ARRANQUE no alcanza con conectar: tienen que llegar los atributos compartidos con al menos `limit_power`, en la respuesta al pedido que se hace al conectar o en una actualización posterior. Sirve de chequeo de que la plataforma está bien configurada; un dispositivo sin atributos cargados se queda en modo seguro.
 
 ### 2.2 B — Red
 

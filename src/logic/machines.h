@@ -16,13 +16,13 @@ struct CloudMachine {
     CloudMode state = CloudMode::Startup;
     bool disconnected = false;         // MQTT down since disconnected_ms
     uint32_t disconnected_ms = 0;
-    uint32_t responses_at_loss = 0;    // attr_responses when NoCloud started
+    uint32_t messages_at_loss = 0;    // config_messages when NoCloud started
 };
 
-// Startup -> Connected: the shared attributes arrived (a response with
-// limit_power). Connected -> NoCloud: MQTT down for more than
-// cloud_timeout_ms. NoCloud -> Connected: reconnected and the attributes
-// were read again.
+// Startup -> Connected: the shared attributes arrived (a response or an
+// update that includes limit_power). Connected -> NoCloud: MQTT down for more
+// than cloud_timeout_ms. NoCloud -> Connected: reconnected and the attributes
+// were received again (the request made at each connection).
 void cloud_update(CloudMachine& m, const ControlInputs& in, const ControlConfig& cfg);
 
 // Startup and NoCloud: sys_safe_mode.

@@ -49,7 +49,7 @@ struct CloudState {
     bool connected = false;           // MQTT session with ThingsBoard
     uint32_t connected_ms = 0;        // last time it was seen connected
     uint32_t connections = 0;         // successful connections since boot
-    uint32_t attr_responses = 0;      // shared attribute responses with limit_power
+    uint32_t config_messages = 0;     // shared attribute messages with limit_power
     char config_rejected[128] = {};   // sys_config_rejected; empty if none
 };
 

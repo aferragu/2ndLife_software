@@ -28,7 +28,7 @@ ControlInputs control_inputs(const SystemState& s, uint32_t now_ms) {
     in.now_ms = now_ms;
 
     in.mqtt_connected = s.cloud.connected;
-    in.attr_responses = s.cloud.attr_responses;
+    in.config_messages = s.cloud.config_messages;
 
     in.inverter_ok = device_ok(s.inverter.health) && s.inverter.condition_rx_ms != 0;
     in.grid_present = s.inverter.grid_present;

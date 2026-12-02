@@ -25,7 +25,7 @@ void healthy() {
     now = 100000;
 
     s.cloud.connected = true;
-    s.cloud.attr_responses = 1;
+    s.cloud.config_messages = 1;
 
     health_record(s.inverter.health, true, 3);
     s.inverter.condition_rx_ms = now;
@@ -94,11 +94,11 @@ void test_charge_limited_by_bms() {
 void test_startup_safe_mode_until_attributes() {
     healthy();
     s.params.values[(size_t)ParamId::LimitPower] = 40;
-    s.cloud.attr_responses = 0;  // connected, but no attributes yet
+    s.cloud.config_messages = 0;  // connected, but no attributes yet
     run(5000);
     TEST_ASSERT_EQUAL((int)CloudMode::Startup, (int)s.control.cloud.state);
     TEST_ASSERT_EQUAL_FLOAT(-35, out().grid_setpoint_kw);  // safe_limit_power
-    s.cloud.attr_responses = 1;
+    s.cloud.config_messages = 1;
     run(1000);
     TEST_ASSERT_EQUAL_FLOAT(-40, out().grid_setpoint_kw);
 }
@@ -117,7 +117,7 @@ void test_cloud_lost_and_back() {
     s.cloud.connected = true;  // reconnected, attributes not read again yet
     run(2000);
     TEST_ASSERT_EQUAL((int)CloudMode::NoCloud, (int)s.control.cloud.state);
-    s.cloud.attr_responses++;
+    s.cloud.config_messages++;
     run(1000);
     TEST_ASSERT_EQUAL((int)CloudMode::Connected, (int)s.control.cloud.state);
     TEST_ASSERT_EQUAL_FLOAT(-40, out().grid_setpoint_kw);

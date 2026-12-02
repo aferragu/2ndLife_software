@@ -144,6 +144,11 @@ void publish_attributes(uint32_t now) {
 // --- Incoming messages ------------------------------------------------------
 
 void handle_shared_attributes(JsonObject obj) {
+    // The control leaves safe mode only with the configuration from
+    // ThingsBoard: a message (response or update) that includes limit_power
+    // (estados.md, 2.1).
+    if (!obj["limit_power"].isNull()) state->cloud.config_messages++;
+
     constexpr size_t MAX_ATTRS = PARAM_COUNT + 16;
     SharedAttribute attrs[MAX_ATTRS];
     char raw[MAX_ATTRS][24];
@@ -210,11 +215,7 @@ void on_message(char* topic, uint8_t* data, unsigned int length) {
     if (strcmp(topic, TOPIC_ATTRIBUTES) == 0) {
         handle_shared_attributes(doc.as<JsonObject>());
     } else if (strncmp(topic, TOPIC_ATTR_RESPONSE, strlen(TOPIC_ATTR_RESPONSE)) == 0) {
-        JsonObject shared = doc["shared"].as<JsonObject>();
-        // The control leaves safe mode only with the configuration from
-        // ThingsBoard: a response that includes limit_power (estados.md, 2.1).
-        if (!shared["limit_power"].isNull()) state->cloud.attr_responses++;
-        handle_shared_attributes(shared);
+        handle_shared_attributes(doc["shared"].as<JsonObject>());
     } else if (strncmp(topic, TOPIC_RPC_REQUEST, strlen(TOPIC_RPC_REQUEST)) == 0) {
         handle_rpc(topic + strlen(TOPIC_RPC_REQUEST), doc);
     }

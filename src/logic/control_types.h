@@ -34,7 +34,7 @@ struct ControlInputs {
 
     // ThingsBoard
     bool mqtt_connected = false;
-    uint32_t attr_responses = 0;  // responses with limit_power since boot
+    uint32_t config_messages = 0;  // shared attribute messages with limit_power since boot
 
     // Inverter
     bool inverter_ok = false;  // answering (not down)

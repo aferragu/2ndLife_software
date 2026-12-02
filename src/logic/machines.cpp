@@ -25,16 +25,16 @@ void cloud_update(CloudMachine& m, const ControlInputs& in, const ControlConfig&
 
     switch (m.state) {
         case CloudMode::Startup:
-            if (in.mqtt_connected && in.attr_responses > 0) m.state = CloudMode::Connected;
+            if (in.mqtt_connected && in.config_messages > 0) m.state = CloudMode::Connected;
             break;
         case CloudMode::Connected:
             if (m.disconnected && in.now_ms - m.disconnected_ms > cfg.cloud_timeout_ms) {
                 m.state = CloudMode::NoCloud;
-                m.responses_at_loss = in.attr_responses;
+                m.messages_at_loss = in.config_messages;
             }
             break;
         case CloudMode::NoCloud:
-            if (in.mqtt_connected && in.attr_responses > m.responses_at_loss) {
+            if (in.mqtt_connected && in.config_messages > m.messages_at_loss) {
                 m.state = CloudMode::Connected;
             }
             break;
