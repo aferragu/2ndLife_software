@@ -152,6 +152,19 @@ void test_rejected_frames_leave_data_untouched() {
     TEST_ASSERT_EQUAL_UINT8(0, bms.received_mask);
 }
 
+// Values seen on the test bench (2026-12-02), battery idle: raw current
+// 30000 must give exactly 0 A, not a tiny positive value. (The original
+// error came from the ESP32's fused multiply-add and does not show on the
+// PC; this test pins down the exact result.)
+void test_bench_frame_idle_current_is_exactly_zero() {
+    BmsData b;
+    // 0x4210: 346.5 V, 0.0 A, temperature 25.0 C, SOC 99, SOH 100
+    const uint8_t d[8] = {0x89, 0x0D, 0x30, 0x75, 0xE2, 0x04, 99, 100};
+    TEST_ASSERT_TRUE(bms_parse_frame(0x4210 | CAN_EXTENDED_FLAG, d, 8, 1000, b));
+    TEST_ASSERT_TRUE(b.current_a == 0.0f);
+    TEST_ASSERT_EQUAL_FLOAT(346.5f, b.voltage_v);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_4210_voltage_current_soc_soh);
@@ -165,5 +178,6 @@ int main() {
     RUN_TEST(test_4280_forbidden_flags_and_heartbeat);
     RUN_TEST(test_battery_address_is_masked);
     RUN_TEST(test_rejected_frames_leave_data_untouched);
+    RUN_TEST(test_bench_frame_idle_current_is_exactly_zero);
     return UNITY_END();
 }
