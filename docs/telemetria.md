@@ -195,7 +195,7 @@ Se escriben al arrancar y cuando cambian.
 | `inv_cfg_ems_timeout_action` | 339 | 1 | Acción al vencer el timeout de EMS: 0 standby, 1 apagado. Cualquiera de las dos corta la carga del vehículo |
 | `inv_cfg_bms_timeout_s` | 324 | 10 | Tiempo sin datos en los registros 6000 para que el inversor deje de usar la batería |
 
-Los valores por defecto de esta tabla replican lo que escribe el EMS original del fabricante, según las capturas Modbus. Además, el firmware escribe con valores fijos, sin parámetro, 329 = 1, 334 = 1 y 351 = 2, como el EMS original. En el caso de 652 y 656, la tabla del protocolo dice que solo aceptan 1 (arrancar) o 2 (parar), pero el EMS escribe 0 en cada ciclo; se mantiene ese valor.
+Los valores por defecto de esta tabla replican lo que escribe el EMS original del fabricante, según las capturas Modbus. Además, el firmware escribe con valores fijos, sin parámetro, 329 = 1, 334 = 1 y 351 = 2, como el EMS original, y 655 = 0 (pase automático a isla). En el caso de 652 y 656, la tabla del protocolo dice que solo aceptan 1 (arrancar) o 2 (parar), pero el EMS escribe 0 en cada ciclo; se mantiene ese valor.
 
 ## 6. RPC (ThingsBoard → ESP32)
 

@@ -51,22 +51,33 @@ flowchart LR
 
 Las transacciones con el inversor y con la alarma de gas no se hacen todas juntas: van a una agenda y se ejecuta una por vuelta. Así, un equipo que no responde demora una vuelta, no todas las lecturas pendientes.
 
-**Inversor** (cada 1 s, en este orden de prioridad):
+**Inversor**, en este orden de prioridad (`app/readings`, `run_modbus_pass`):
 
-1. Escrituras del resolvedor **que cambiaron**: encendido (650/651), setpoint (353), límites de corriente (763, 764), pasamanos (registros 6000).
-2. Lectura de los registros 32 y 52.
-3. Refresco de las escrituras que no cambiaron, repartido para que cada registro se reescriba al menos cada 5 s.
-4. Cada `telemetry_period_ms`: lecturas de mediciones (bloques AC, DC, red).
-5. Al arrancar y cuando cambian: escritura de la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
+1. Escrituras **que cambiaron**, en el orden de la tabla.
+2. Lectura de los registros 32 y 52, y la alarma de gas.
+3. Refresco de las escrituras que no cambiaron, cada una con su período.
+4. Cada `telemetry_period_ms`: lecturas de mediciones (bloques AC, DC, red) y, una vez, la versión.
 
-El inversor solo acepta escrituras de a un registro (función 0x06), así que no se pueden agrupar. Hoy el código escribe unos 18 registros por segundo; escribir solo lo que cambia y refrescar el resto cada 5 s baja eso a unas pocas transacciones por segundo. El refresco cada 5 s mantiene los registros 6000 bien dentro del timeout de BMS del inversor (10 s) y las escrituras en general dentro del timeout de EMS (30 s).
+Las escrituras están en una tabla (`app/inverter_writes`, `logic/write_table`), en tres grupos, con los períodos de refresco del EMS original (ems_original.md) donde los hay:
+
+| Grupo | Registros | Refresco |
+| --- | --- | --- |
+| Configuración | 341, 652, 795, 656, 873 | Cada 1 s, como el EMS original |
+| Modo | 329 = 1, 334 = 1, 351 = 2, 758, 655 = 0, 324, 331, 339 | Cada 10 s, como el EMS original para los tres primeros; el resto no lo escribe el EMS original y se agrega acá |
+| Control (resolvedor) | Bloque de batería (6003, 6005, 6006, 6007, 6008), 763, 764, 353, encendido (650 o 651) | Al cambiar, y al menos cada 5 s |
+
+El orden de la tabla es también la secuencia de arranque, como en el EMS original: configuración, modo, bloque de batería, límites, setpoint y **el encendido al final**, para que el inversor no arranque sin conocer sus límites. El bloque de batería se escribe desde el primer dato válido del BMS.
+
+`655 = 0` deja activo el pase automático a isla del inversor: cuando no ve red, pasa a isla solo. v1 lo desactivaba (655 = 1) y mandaba el pase con 653 y 654 después de que ThingsBoard confirmara que había bajado la potencia del cargador; se descartó, porque el inversor no puede seguir conectado a una red que no está. Como el inversor guarda el valor, el firmware lo escribe siempre.
+
+El inversor solo acepta escrituras de a un registro (función 0x06), así que no se pueden agrupar. Con estos períodos son unas 8 escrituras y 2 lecturas por segundo; a unos 60 ms por transacción, entran en el ciclo de 1 s (*a medir en el banco*). El refresco cada 5 s mantiene el bloque de batería dentro del timeout de BMS del inversor (10 s).
 
 **Alarma de gas** (cada 3 s): una lectura.
 
 **Equipo que no responde.** Después de 3 fallas seguidas, el equipo pasa a "caído" y se le agenda menos, para no repetir esperas de 2 s:
 
 - **Alarma de gas caída:** un intento cada 30 s.
-- **Inversor caído:** un intento por ciclo de 1 s (la escritura más prioritaria pendiente, o la lectura del registro 32 si no hay ninguna), y se suspenden las mediciones. No se espacia más porque, si la falla fue transitoria, el inversor tiene que volver a recibir escrituras antes de que venzan sus propios timeouts (10 s del de BMS). Con el inversor caído, una de cada pocas vueltas espera 2 s; el resto sigue rápido.
+- **Inversor caído:** un intento por ciclo de 1 s, la lectura del registro 32, y se suspenden las escrituras y las mediciones. En cuanto responde, las escrituras se retoman de inmediato. No se espacia más porque, si la falla fue transitoria, el inversor tiene que volver a recibir escrituras antes de que venzan sus propios timeouts (10 s del de BMS). Con el inversor caído, una de cada pocas vueltas espera 2 s; el resto sigue rápido.
 
 Esto evita los bloqueos repetidos sin cambiar el timeout de la librería.
 
@@ -204,7 +215,7 @@ Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*.
 
 **Watchdog.** `enableLoopWDT()` de Arduino en `setup()`: si una vuelta del `loop()` tarda más que el timeout del watchdog, el ESP32 se reinicia. El timeout es de 10 s: las vueltas duran como máximo unos 4 s (sección 2). Watchdog más reinicio quedan por debajo del timeout de EMS del inversor (30 s), así que un reinicio no lo apaga.
 
-**Modo de prueba (`DRY_RUN`).** Opción de compilación en la que el resolvedor calcula todo y lo publica (por serie y como atributo de cliente), pero la agenda no agenda escrituras. Permite verificar en el equipo real que el firmware decidiría lo correcto antes de dejarlo actuar.
+**Firmware de solo lectura (`esp32_readonly`).** Entorno de compilación (`-D INVERTER_READ_ONLY`) en el que el resolvedor calcula todo y lo muestra, pero no se escribe nada en el inversor. Los ventiladores sí se manejan. Permite verificar en el equipo real que el firmware decidiría lo correcto antes de dejarlo actuar. Es lo que hacía la etapa 4.
 
 ## 11. Pruebas
 
@@ -246,6 +257,9 @@ Cada etapa es un PR que se puede probar por sí mismo.
 **Verificaciones de equipo (etapa 5)**, tomadas de los puntos *a verificar* de los demás documentos:
 
 - [ ] El inversor respeta el límite de carga del registro 764.
+- [ ] Con 655 = 0, el inversor pasa a isla solo al cortar la red, y vuelve solo.
+- [ ] En isla, si el cargador no baja la potencia a tiempo: cuánto cae la tensión (prueba de campo).
+- [ ] Las escrituras de cada segundo (unas 8) más las lecturas entran en el ciclo.
 - [ ] El inversor acepta los valores escritos en 6005 y 6006.
 - [ ] Sentido del bit 13 del registro 52 (cortando la red).
 - [ ] El inversor vuelve a encender con 650 tras un apagado por timeout de EMS.

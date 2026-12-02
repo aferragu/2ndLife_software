@@ -48,6 +48,9 @@ void agenda_tick(ModbusAgenda& a, uint32_t now, const AgendaTimes& t,
 // Returns the highest priority pending task and clears it, or None.
 ModbusTask agenda_next(ModbusAgenda& a);
 
+// The task agenda_next() would return, without clearing it.
+ModbusTask agenda_peek(const ModbusAgenda& a);
+
 bool agenda_is_pending(const ModbusAgenda& a, ModbusTask task);
 
 // Raises the flag of a one-off task (InvVersion).

@@ -1,0 +1,53 @@
+#pragma once
+
+// Inverter writes (docs/firmware.md, section 3). Pure code, tested on the
+// host.
+//
+// Each register has a desired value, set every control cycle, and the value
+// last written. A register is written when its value changed, and refreshed
+// with its own period otherwise. Changed registers go first, in table order:
+// at boot everything is "changed", so the table order is also the start-up
+// sequence (configuration first, power-on last, as the original EMS does).
+
+#include <stdint.h>
+
+enum class WriteGroup : uint8_t {
+    Config,   // written by the original EMS every cycle
+    Mode,     // every 10 s in the original EMS (329, 334, 351) and our extra settings
+    Control,  // resolver outputs: written on change, refreshed every 5 s
+};
+
+struct WriteEntry {
+    uint16_t reg = 0;
+    WriteGroup group = WriteGroup::Config;
+    uint32_t period_ms = 0;
+    bool has_value = false;      // false: nothing to write yet
+    uint16_t value = 0;          // desired raw value
+    bool written = false;        // `written_value` holds what the inverter has
+    uint16_t written_value = 0;
+    uint32_t written_ms = 0;
+};
+
+constexpr int WRITE_TABLE_MAX = 24;
+
+struct WriteTable {
+    WriteEntry entries[WRITE_TABLE_MAX];
+    int count = 0;
+};
+
+// Adds a register; the order of the calls is the priority order.
+int write_add(WriteTable& t, uint16_t reg, WriteGroup group, uint32_t period_ms);
+
+// Sets the desired value of a register; `available` false clears it (for
+// example, the battery block before the first valid BMS data).
+void write_set(WriteTable& t, uint16_t reg, int32_t raw, bool available = true);
+
+// Picks the next register to write, or -1 if none is due. Changed registers
+// first, then refreshes that are due. With `control_fresh` false (resolver
+// outputs older than 3 s) the Control group is not written at all.
+int write_next(const WriteTable& t, uint32_t now_ms, bool control_fresh, bool changed_only);
+
+// Records the result of a write.
+void write_done(WriteTable& t, int index, bool ok, uint32_t now_ms);
+
+bool write_changed(const WriteEntry& e);

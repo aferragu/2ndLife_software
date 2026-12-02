@@ -15,6 +15,7 @@ struct SystemState;
 
 struct ControlState {
     bool started = false;  // false until the first cycle
+    bool bms_seen_valid = false;  // the BMS data was valid at least once
     CloudMachine cloud;
     GridMachine grid;
     ThermalMachine thermal;

@@ -64,6 +64,7 @@ void control_tick(SystemState& s, uint32_t now_ms) {
 
     c.outputs = resolve(c.inputs, c.config, c.cloud.state, c.grid.state, c.thermal.state,
                         c.protections);
+    if (c.inputs.bms_valid) c.bms_seen_valid = true;
     c.started = true;
 }
 

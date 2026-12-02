@@ -30,6 +30,8 @@ struct InverterState {
     DeviceHealth health;
     char version[96] = {};            // inv_fw_version; empty until read
     uint8_t version_attempts = 0;     // the read is given up after a few
+    uint32_t writes_ok = 0;
+    uint32_t writes_failed = 0;
 };
 
 struct GasState {

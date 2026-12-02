@@ -28,6 +28,7 @@ constexpr uint16_t GRID_POWER = 192; // total grid power
 // --- Write: operation ----------------------------------------------------
 constexpr uint16_t POWER_ON = 650;           // write 1 to start
 constexpr uint16_t POWER_OFF = 651;          // write 1 to stop
+constexpr uint16_t AUTO_OFFGRID_DISABLE = 655; // 1 = no automatic switch to island (v1 used it)
 constexpr uint16_t GRID_POWER_SETPOINT = 353;// kW, 0.1 kW; negative = import from grid
 constexpr uint16_t MAX_DISCHARGE_CURRENT = 763;  // A, 0.1 A
 constexpr uint16_t MAX_CHARGE_CURRENT = 764;     // A, 0.1 A

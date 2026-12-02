@@ -60,6 +60,13 @@ ModbusTask agenda_next(ModbusAgenda& a) {
     return ModbusTask::None;
 }
 
+ModbusTask agenda_peek(const ModbusAgenda& a) {
+    for (ModbusTask t : PRIORITY) {
+        if (a.pending & bit(t)) return t;
+    }
+    return ModbusTask::None;
+}
+
 bool agenda_is_pending(const ModbusAgenda& a, ModbusTask task) {
     return (a.pending & bit(task)) != 0;
 }
