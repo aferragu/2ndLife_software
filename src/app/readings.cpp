@@ -18,11 +18,23 @@ uint8_t fail_limit(const SystemState& s) {
     return (uint8_t)s.params.get(ParamId::SensorFailCount);
 }
 
+// A Modbus exception (codes 1 to 4: illegal function, address or value,
+// device failure) is an answer: the device is alive, it only rejected that
+// request. It must not count towards marking the device down, or a single
+// register the inverter does not accept would stop every write.
+bool is_exception(uint8_t error) { return error >= 0x01 && error <= 0x04; }
+
 void record(DeviceHealth& h, bool ok, uint8_t limit, const char* name,
             const char* what, uint8_t error) {
     const bool was_down = h.down;
-    health_record(h, ok, limit);
+    const bool answered = ok || is_exception(error);
+    health_record(h, answered, limit);
     if (ok) {
+        if (was_down) Serial.printf("[%s] answering again\n", name);
+        return;
+    }
+    if (answered) {
+        Serial.printf("[%s] %s rejected: %s\n", name, what, modbus_error_str(error));
         if (was_down) Serial.printf("[%s] answering again\n", name);
         return;
     }

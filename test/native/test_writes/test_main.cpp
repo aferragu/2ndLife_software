@@ -225,11 +225,36 @@ void test_bms_invalid_keeps_soc_with_currents_zero() {
     TEST_ASSERT_EQUAL(3500, value_of(reg::BMS_VOLTAGE));  // last valid
 }
 
-void test_failed_write_is_retried() {
+void test_failed_write_does_not_block_the_rest() {
     healthy();
-    const int w = write_next(t, now, true, true);
-    write_done(t, w, false, now);
-    TEST_ASSERT_EQUAL(w, write_next(t, now, true, true));
+    // The first register is rejected: the next ones go out meanwhile.
+    const int first = write_next(t, now, true, true);
+    write_done(t, first, false, now);
+    const int second = write_next(t, now, true, true);
+    TEST_ASSERT_TRUE(second != first);
+    // Retried 1 s later, then 2 s after a second failure.
+    TEST_ASSERT_EQUAL(first, write_next(t, now + 1000, true, true));
+    write_done(t, first, false, now + 1000);
+    TEST_ASSERT_TRUE(write_next(t, now + 2999, true, true) != first);
+    TEST_ASSERT_EQUAL(first, write_next(t, now + 3000, true, true));
+    // A success clears the count.
+    write_done(t, first, true, now + 3000);
+    TEST_ASSERT_EQUAL(0, t.entries[first].failures);
+}
+
+void test_rejected_register_never_holds_power_on() {
+    healthy();
+    // 6009 always rejected: every other register, power on included, still
+    // gets written.
+    const int rejected = index_of(reg::BMS_CHARGE_CUTOFF_V);
+    bool power_written = false;
+    for (uint32_t ms = 0; ms < 5000; ms += 50) {
+        const int w = write_next(t, now + ms, true, true);
+        if (w < 0) continue;
+        write_done(t, w, w != rejected, now + ms);
+        if (t.entries[w].reg == reg::POWER_ON) power_written = true;
+    }
+    TEST_ASSERT_TRUE(power_written);
 }
 
 int main(int, char**) {
@@ -244,6 +269,7 @@ int main(int, char**) {
     RUN_TEST(test_stale_outputs_not_written);
     RUN_TEST(test_battery_block_waits_for_valid_bms);
     RUN_TEST(test_bms_invalid_keeps_soc_with_currents_zero);
-    RUN_TEST(test_failed_write_is_retried);
+    RUN_TEST(test_failed_write_does_not_block_the_rest);
+    RUN_TEST(test_rejected_register_never_holds_power_on);
     return UNITY_END();
 }

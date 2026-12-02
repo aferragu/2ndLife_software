@@ -24,12 +24,22 @@ bool write_changed(const WriteEntry& e) {
     return e.has_value && (!e.written || e.written_value != e.value);
 }
 
+namespace {
+
+bool waiting_retry(const WriteEntry& e, uint32_t now_ms) {
+    if (e.failures == 0) return false;
+    const uint32_t wait_s = e.failures < WRITE_RETRY_MAX_S ? e.failures : WRITE_RETRY_MAX_S;
+    return now_ms - e.failed_ms < wait_s * 1000;
+}
+
+}  // namespace
+
 int write_next(const WriteTable& t, uint32_t now_ms, bool control_fresh, bool changed_only) {
     // 1. Changed values, in table order.
     for (int i = 0; i < t.count; i++) {
         const WriteEntry& e = t.entries[i];
         if (e.group == WriteGroup::Control && !control_fresh) continue;
-        if (write_changed(e)) return i;
+        if (write_changed(e) && !waiting_retry(e, now_ms)) return i;
     }
     if (changed_only) return -1;
     // 2. Refreshes: the one waiting longest past its period.
@@ -37,7 +47,7 @@ int write_next(const WriteTable& t, uint32_t now_ms, bool control_fresh, bool ch
     uint32_t best_late = 0;
     for (int i = 0; i < t.count; i++) {
         const WriteEntry& e = t.entries[i];
-        if (!e.has_value || e.period_ms == 0) continue;
+        if (!e.has_value || e.period_ms == 0 || waiting_retry(e, now_ms)) continue;
         if (e.group == WriteGroup::Control && !control_fresh) continue;
         const uint32_t age = now_ms - e.written_ms;
         if (age < e.period_ms) continue;
@@ -51,8 +61,14 @@ int write_next(const WriteTable& t, uint32_t now_ms, bool control_fresh, bool ch
 }
 
 void write_done(WriteTable& t, int index, bool ok, uint32_t now_ms) {
-    if (index < 0 || index >= t.count || !ok) return;  // failed: retried later
+    if (index < 0 || index >= t.count) return;
     WriteEntry& e = t.entries[index];
+    if (!ok) {
+        if (e.failures < 0xFFFF) e.failures++;
+        e.failed_ms = now_ms;
+        return;
+    }
+    e.failures = 0;
     e.written = true;
     e.written_value = e.value;
     e.written_ms = now_ms;

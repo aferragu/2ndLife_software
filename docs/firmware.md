@@ -71,7 +71,9 @@ El orden de la tabla es también la secuencia de arranque, como en el EMS origin
 
 `655 = 0` deja activo el pase automático a isla del inversor: cuando no ve red, pasa a isla solo. v1 lo desactivaba (655 = 1) y mandaba el pase con 653 y 654 después de que ThingsBoard confirmara que había bajado la potencia del cargador; se descartó, porque el inversor no puede seguir conectado a una red que no está. Como el inversor guarda el valor, el firmware lo escribe siempre.
 
-El inversor solo acepta escrituras de a un registro (función 0x06), así que no se pueden agrupar. En régimen son unas 3 escrituras (el refresco del grupo de control) y 2 lecturas por segundo; a unos 60 ms por transacción, entran en el ciclo de 1 s (*a medir en el banco*). El refresco cada 5 s mantiene el bloque de batería dentro del timeout de BMS del inversor (10 s).
+**Escrituras que fallan.** Un registro cuya escritura falla espera antes del próximo intento (1 s por cada falla seguida, hasta 10 s), sin frenar a los que vienen después en la tabla: un registro que el inversor rechace no puede dejar sin escribir el encendido ni los límites. Una excepción Modbus (el inversor responde que rechaza el registro o el valor) no cuenta para dar al inversor por caído, porque respondió; se registra en el log.
+
+El inversor solo acepta escrituras de a un registro (función 0x06), así que no se pueden agrupar. En régimen son entre 3 y 6 escrituras por segundo (los datos de la batería que cambian, como la tensión y la corriente, y el refresco del grupo de control) y 2 lecturas; a unos 60 ms por transacción, entran en el ciclo de 1 s (*a medir en el banco*). El refresco cada 5 s mantiene el bloque de batería dentro del timeout de BMS del inversor (10 s).
 
 **Alarma de gas** (cada 3 s): una lectura.
 
@@ -224,7 +226,7 @@ Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*.
 | --- | --- | --- |
 | Unitarias (`test/native`) | Parsers, parámetros, máquinas, protecciones, resolvedor, mapa de telemetría | Entorno `native` de PlatformIO con Unity, en la PC. Escenarios tabulados: sin nube, isla, BMS inválido, temperatura crítica, gas, SOC bajo en isla, DHT caído, y sus combinaciones |
 | Con hardware (`test/hil`) | Cada driver contra el equipo real | Un entorno por periférico: `hil_display`, `hil_dht_relay`, `hil_mqtt`, `hil_can`, `hil_gas`, `hil_inverter`. Qué mirar en cada una: [banco.md](banco.md) |
-| Integración | Firmware completo en `DRY_RUN` y luego actuando | En el banco, con la lista de verificaciones de la sección 13 |
+| Integración | Firmware completo en `esp32_readonly` y luego actuando | En el banco, con la lista de verificaciones de la sección 13 |
 
 Entornos de PlatformIO resultantes: `esp32` (firmware), `native` (pruebas en la PC) y los `hil_*`. Integración continua en GitHub Actions: compilar `esp32` y los `hil_*`, y correr `native`, en cada PR.
 
@@ -250,8 +252,8 @@ Cada etapa es un PR que se puede probar por sí mismo.
 | **1. Esqueleto** | Directorios, `SystemState`, `params` con flash y validación, entorno `native`, parsers movidos y corregidos con pruebas | Las pruebas de parsers y parámetros pasan en la PC |
 | **2. Lectura** | Lazo de la sección 2 con CAN, agenda de Modbus (solo lecturas), DHT, gas y watchdog; pines de la pantalla corregidos; medición de la duración de cada vuelta | En el banco, el estado se llena con datos frescos y válidos, y desconectar un periférico no hace que una vuelta supere 3 s |
 | **3. Red** | Telemetría con las keys nuevas, atributos de cliente por cambio, atributos compartidos validados, RPC | En ThingsBoard llegan las keys del contrato, dentro del presupuesto, y un valor fuera de rango se rechaza |
-| **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; control en `DRY_RUN` (las salidas del inversor se calculan y se muestran, sin escribirlas); los ventiladores ya siguen al resolvedor | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
-| **5. Control activo** | Escrituras de la agenda, configuración del inversor, relés | Las verificaciones de equipo (lista abajo) están hechas |
+| **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; el control calcula y muestra las salidas del inversor sin escribirlas; los ventiladores ya siguen al resolvedor | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
+| **5. Control activo** | Escrituras al inversor (tabla de escrituras, configuración), entorno `esp32_readonly` | Las verificaciones de equipo (lista abajo) están hechas |
 | **6. Pantalla** | Contenido de la pantalla | Muestra el estado sin afectar el lazo |
 | **7. ThingsBoard** | Reglas R1–R7 y dashboards de thingsboard.md | En paralelo con las etapas 3 a 5 |
 
@@ -260,7 +262,8 @@ Cada etapa es un PR que se puede probar por sí mismo.
 - [ ] El inversor respeta el límite de carga del registro 764.
 - [ ] Con 655 = 0, el inversor pasa a isla solo al cortar la red, y vuelve solo.
 - [ ] En isla, si el cargador no baja la potencia a tiempo: cuánto cae la tensión (prueba de campo).
-- [ ] Las escrituras de cada segundo (unas 3) más las lecturas entran en el ciclo, y la secuencia de arranque (28 escrituras) se completa en pocos segundos.
+- [ ] Las escrituras de cada segundo (entre 3 y 6) más las lecturas entran en el ciclo, y la secuencia de arranque (28 escrituras) se completa en pocos segundos.
+- [ ] Ningún registro de la tabla es rechazado (líneas `rejected` en el monitor).
 - [ ] El inversor conserva la configuración sin reescribirla. Si la pierde, volver a reescribirla periódicamente como el EMS original.
 - [ ] El inversor acepta el bloque de batería completo (6000 a 6010). Si se comporta raro, volver a escribir solo 6003, 6005 y 6006, como el EMS original. En particular, el signo de 6001 (se manda positivo = carga).
 - [ ] El inversor acepta los valores escritos en 6005 y 6006.
