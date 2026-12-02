@@ -254,8 +254,8 @@ Cada etapa es un PR que se puede probar por sí mismo.
 | **3. Red** | Telemetría con las keys nuevas, atributos de cliente por cambio, atributos compartidos validados, RPC | En ThingsBoard llegan las keys del contrato, dentro del presupuesto, y un valor fuera de rango se rechaza |
 | **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; el control calcula y muestra las salidas del inversor sin escribirlas; los ventiladores ya siguen al resolvedor | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
 | **5. Control activo** | Escrituras al inversor (tabla de escrituras, configuración), entorno `esp32_readonly` | Las verificaciones de equipo (lista abajo) están hechas |
-| **6. Pantalla** | Contenido de la pantalla | Muestra el estado sin afectar el lazo |
-| **7. ThingsBoard** | Reglas R1–R7 y dashboards de thingsboard.md | En paralelo con las etapas 3 a 5 |
+| **6. ThingsBoard** | Reglas R1–R7 y dashboards de thingsboard.md | Las reglas y alarmas responden a los atributos del ESP32, y los dashboards muestran el estado |
+| **7. Pantalla** | Contenido de la pantalla, cuando esté instalada | Muestra el estado sin afectar el lazo |
 
 **Verificaciones de equipo (etapa 5)**, tomadas de los puntos *a verificar* de los demás documentos:
 

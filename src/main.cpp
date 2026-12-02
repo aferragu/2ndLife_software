@@ -213,7 +213,7 @@ void loop() {
     // 5. Network
     net_loop(millis());
 
-    // 6. Display: stage 6.
+    // 6. Display: stage 7.
 
     const uint32_t now = millis();
     if (now - last_report_ms >= REPORT_PERIOD_MS) {
