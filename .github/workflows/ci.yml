@@ -1,8 +1,18 @@
 name: CI
 
+# Runs on pull requests and on main, not on every push to a branch (with a
+# PR open that ran everything twice). Documentation-only changes are skipped.
 on:
   push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
   pull_request:
+    paths-ignore: ["docs/**", "**.md"]
+
+# A new push cancels the run still in progress for the same branch or PR.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
