@@ -140,7 +140,7 @@ El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en fl
 | `limit_power` | kW | = `safe_limit_power` | 0–60 | Potencia máxima tomada de la red (reg. 353, con signo negativo). Valor de operación típico: 40 kW |
 | `safe_limit_power` | kW | 35 | 0–60 | Potencia segura con red, usada sin conexión y al arrancar |
 | `safe_limit_power_offgrid` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
-| `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard. El ESP32 la satura con `bms_max_charge_a` |
+| `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard (rampa R5, con máximo `I_MAX`). El ESP32 la satura con `bms_max_charge_a`. El default de 25 A lo dio Sebastián: es el valor hasta que ThingsBoard mande el primero, y el máximo de la rampa |
 | `inv_max_discharge_a` | A | 90 | 0–150 | Tope general de corriente de descarga |
 | `bat_max_charge_kw` | kW | 50 | 5–60 | Límite de potencia de carga del bloque de batería (registro 6007). Valor de referencia del pack, *a confirmar con Sebastián*: el control se hace por corriente y este límite solo actúa como respaldo |
 | `bat_max_discharge_kw` | kW | 50 | 5–60 | Ídem para descarga (registro 6008) |
