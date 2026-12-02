@@ -19,8 +19,8 @@ const ParamDef DEFS[PARAM_COUNT] = {
     // Power limits of the battery data block (6007, 6008). Fixed reference
     // values of the pack: control is done by current (6005, 6006); these only
     // act as a backstop. If never written, the inverter keeps a leftover value
-    // (a 10 kW cap was seen on the test bench). To be confirmed with the pack
-    // datasheet.
+    // (a 10 kW cap was seen on the test bench). To be confirmed with
+    // Sebastian.
     {"bat_max_charge_kw",          "bat_chg_kw", 50,    5,        60,        false},
     {"bat_max_discharge_kw",       "bat_dis_kw", 50,    5,        60,        false},
     {"soc_min_pct",                "soc_min", 10,       5,        30,        true},

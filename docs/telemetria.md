@@ -142,7 +142,7 @@ El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en fl
 | `safe_limit_power_offgrid` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
 | `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard. El ESP32 la satura con `bms_max_charge_a` |
 | `inv_max_discharge_a` | A | 90 | 0–150 | Tope general de corriente de descarga |
-| `bat_max_charge_kw` | kW | 50 | 5–60 | Límite de potencia de carga del bloque de batería (registro 6007). Valor de referencia del pack, *a confirmar con su hoja de datos*: el control se hace por corriente y este límite solo actúa como respaldo |
+| `bat_max_charge_kw` | kW | 50 | 5–60 | Límite de potencia de carga del bloque de batería (registro 6007). Valor de referencia del pack, *a confirmar con Sebastián*: el control se hace por corriente y este límite solo actúa como respaldo |
 | `bat_max_discharge_kw` | kW | 50 | 5–60 | Ídem para descarga (registro 6008) |
 | `soc_min_pct` | % | 10 | 5–30 | Piso de SOC de último recurso |
 | `soc_min_offgrid_pct` | % | 15 | 10–50 | En isla, SOC por debajo del cual se apaga el inversor |
