@@ -96,6 +96,8 @@ src/
     params.*            Tabla de parámetros, validación, flash (sección 6)
     modbus_agenda.*     Agenda de Modbus (sección 3)
     readings.*          Ejecuta cada lectura y la vuelca al estado
+    client_attributes.* Estado → atributos de cliente
+    shared_attributes.* Validación de los atributos compartidos recibidos
   logic/                Código puro, probado en la PC
     bms_parser.*        Frames CAN → datos del BMS
     inverter_parser.*   Registros → datos del inversor
@@ -104,7 +106,8 @@ src/
     machines.*          Máquinas A–E (estados.md)
     protections.*       Protecciones (arquitectura.md, 4.2)
     resolver.*          Salidas a partir de máquinas y protecciones
-    telemetry_map.*     Estado → keys de telemetría y atributos (telemetria.md)
+    telemetry_map.*     Estado → keys de telemetría (telemetria.md)
+    attribute_table.*   Atributos de cliente: valor actual y último publicado
   drivers/              Solo hardware, sin decisiones
     can_mcp2515.*
     modbus_io.*         Lecturas y escrituras con ModbusMaster, un bus por equipo
@@ -112,9 +115,7 @@ src/
     relays.*
     display.*           Pantalla TFT
   net/
-    mqtt_client.*       Conexión y reconexión con espera creciente
-    attributes.*        Atributos compartidos entrantes, atributos de cliente salientes
-    rpc.*               reset_protection
+    mqtt_client.*       WiFi, MQTT, publicación, mensajes entrantes y RPC
 include/
   pins.h                Pines (sección 9)
   credentials.example.h Plantilla; credentials.h queda fuera del repositorio
@@ -161,10 +162,12 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 
 ## 8. Red
 
-- **Conexión:** WiFi con reconexión automática; MQTT con reconexión con espera creciente (5 s, 10 s, … hasta 60 s) y `setSocketTimeout` corto, para que un intento no demore la vuelta más de un par de segundos.
+- **Conexión:** WiFi con reconexión automática; MQTT con reconexión con espera creciente (5 s, 10 s, … hasta 60 s). Un intento espera como máximo 2 s para abrir la conexión TCP y 2 s la respuesta del servidor. El nombre del servidor se resuelve sin bloquear (la función de Arduino puede esperar 15 s, más que el watchdog) y la dirección se guarda; se vuelve a resolver solo si los intentos siguen fallando.
 - **Al conectar:** suscripción a atributos compartidos y RPC, pedido de todos los atributos, publicación de todos los atributos de cliente.
-- **Telemetría:** cada `telemetry_period_ms`, tres mensajes (BMS, inversor y red, gabinete), armados por `telemetry_map` con las keys de telemetria.md. Los opcionales se habilitan con una opción de compilación.
-- **Atributos de cliente:** se compara contra lo último publicado y solo se envían los que cambiaron.
+- **Telemetría:** cada `telemetry_period_ms`, tres mensajes (BMS, inversor y red, gabinete), armados por `telemetry_map` con las keys de telemetria.md. Cada grupo se publica solo con datos válidos y recientes. Los opcionales se habilitan compilando con `-D TELEMETRY_OPTIONAL`.
+- **Atributos de cliente:** cada 1 s se compara contra lo último publicado y se envían, en un solo mensaje, los que cambiaron.
+- **Atributos compartidos:** se validan contra la tabla de parámetros, se guardan en flash los que cambiaron, y los rechazados se informan en `sys_config_rejected` como `key=valor (motivo)`. Las keys desconocidas (por ejemplo, las de v1 que sigan en ThingsBoard) se ignoran.
+- **Versión:** `sys_fw_version` sale de git al compilar (`scripts/version.py`): el tag, o el commit si no hay tag, con `-dirty` si había cambios sin commitear.
 - **RPC:** `reset_protection` lo resuelve el control, que decide si rearma; la respuesta vuelve por MQTT.
 
 ## 9. Pines

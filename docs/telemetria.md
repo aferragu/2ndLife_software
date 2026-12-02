@@ -2,7 +2,7 @@
 
 Lista única de lo que el ESP32 envía a ThingsBoard y de lo que recibe. El firmware, los dashboards y las cadenas de reglas se construyen contra esta lista. Complementa la sección 6 de [arquitectura.md](arquitectura.md).
 
-Estado: **propuesta**. El firmware todavía no la implementa; los nombres actuales del código se listan al final para la migración.
+Estado: el firmware v2 implementa desde la etapa 3 la telemetría, los atributos compartidos, el RPC y los atributos de cliente que vienen de las lecturas. Los que calculan las máquinas de estados y las protecciones (`off_grid`, `sys_safe_mode`, `sys_thermal_state`, `bat_state`, `prot_*`, `inv_shutdown`) se agregan en la etapa 4, y hasta entonces `reset_protection` responde que no está disponible. La sección 8 lista los nombres del firmware v1, para la migración.
 
 ## 1. Convenciones
 
