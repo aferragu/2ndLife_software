@@ -344,6 +344,8 @@ Sin consumo en el sitio, el setpoint de red pide importar 40 kW: el inversor usa
 
 Si la batería está llena (SOC 99 %), el BMS puede no aceptar carga: anotarlo y seguir.
 
+Este paso verifica también **cómo interpreta el inversor el 353**: como objetivo de potencia de red (importa los 40 kW y el excedente va a la batería, hasta el límite de 764) o como tope (importa solo lo que hace falta). Si con la batería lejos de llena no carga nada, es lo segundo: anotarlo, porque cambia cómo se carga la batería en el diseño.
+
 ## F4. Descarga (si hay alguna carga en el sitio)
 
 - [ ] Con una carga de unos pocos kW y `limit_power` = 0 (setpoint 0: no tomar nada de la red), la batería entrega lo que consume la carga: `battery DESCARGANDO`, corriente **negativa**, y la potencia de red (`grid` en la línea de mediciones) cerca de 0.
