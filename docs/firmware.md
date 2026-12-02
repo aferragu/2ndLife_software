@@ -209,10 +209,10 @@ Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*.
 | Nivel | Qué cubre | Cómo |
 | --- | --- | --- |
 | Unitarias (`test/native`) | Parsers, parámetros, máquinas, protecciones, resolvedor, mapa de telemetría | Entorno `native` de PlatformIO con Unity, en la PC. Escenarios tabulados: sin nube, isla, BMS inválido, temperatura crítica, gas, SOC bajo en isla, DHT caído, y sus combinaciones |
-| Con hardware (`test/hil`) | Cada driver contra el equipo real | Un entorno por periférico: CAN, inversor, gas, DHT, relés, pantalla, MQTT. Reemplazan a los 17 tests actuales |
+| Con hardware (`test/hil`) | Cada driver contra el equipo real | Un entorno por periférico: `hil_display`, `hil_dht_relay`, `hil_mqtt`, `hil_can`, `hil_gas`, `hil_inverter`. Qué mirar en cada una: [banco.md](banco.md) |
 | Integración | Firmware completo en `DRY_RUN` y luego actuando | En el banco, con la lista de verificaciones de la sección 13 |
 
-Entornos de PlatformIO resultantes: `esp32` (firmware), `native` (pruebas en la PC) y los `hil_*`. Integración continua en GitHub Actions: compilar `esp32` y correr `native` en cada PR.
+Entornos de PlatformIO resultantes: `esp32` (firmware), `native` (pruebas en la PC) y los `hil_*`. Integración continua en GitHub Actions: compilar `esp32` y los `hil_*`, y correr `native`, en cada PR.
 
 ## 12. Qué se reutiliza
 

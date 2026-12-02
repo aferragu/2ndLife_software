@@ -27,3 +27,6 @@ bool can_init(uint32_t now_ms);
 void can_poll(uint32_t now_ms, BmsData& bms);
 
 const CanStats& can_stats();
+
+// Sends a 0x4200 request now (bench test; the loop does it on its own).
+void can_request(uint32_t now_ms);

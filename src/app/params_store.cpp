@@ -3,7 +3,12 @@
 #include <Preferences.h>
 
 namespace {
-constexpr const char* NAMESPACE = "params";
+// The bench test hil_mqtt uses its own namespace, so that values received by
+// the test device do not end up in the firmware's configuration.
+#ifndef PARAMS_NAMESPACE
+#define PARAMS_NAMESPACE "params"
+#endif
+constexpr const char* NAMESPACE = PARAMS_NAMESPACE;
 }
 
 size_t params_load(Params& p) {
