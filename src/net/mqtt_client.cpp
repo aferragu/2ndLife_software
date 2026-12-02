@@ -64,10 +64,10 @@ bool was_connected = false;
 char payload[MQTT_BUFFER_SIZE];
 
 // --- Server address -----------------------------------------------------------
-// Resolved once with the standard WiFi.hostByName() and kept: it can wait up
-// to 15 s when the DNS server does not answer (the watchdog allows 20 s), so
-// it runs in its own pass and is repeated only after many failed connections,
-// in case the server address changed.
+// Resolved once with the standard WiFi.hostByName() and kept, in its own
+// pass; repeated only after many failed connections, in case the server
+// address changed. If the DNS server does not answer, hostByName() waits up to
+// 15 s and the watchdog (10 s) restarts the ESP32: accepted, as unlikely.
 
 constexpr uint8_t FAILURES_BEFORE_RESOLVING_AGAIN = 10;
 

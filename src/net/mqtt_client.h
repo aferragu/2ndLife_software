@@ -13,7 +13,7 @@
 void net_init(SystemState& s, const char* fw_version);
 
 // True if net_loop() will try to resolve the server address or to connect in
-// this pass. Resolving can take up to 15 s, connecting up to 4 s, so the loop
+// this pass. Either can take a few seconds, so the loop
 // skips the Modbus transaction of the same pass: the waits never add up
 // (firmware.md, section 2).
 bool net_connect_due(uint32_t now_ms);
