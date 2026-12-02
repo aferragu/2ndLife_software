@@ -168,6 +168,8 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 
 ## 9. Pines
 
+El cableado completo, con el dibujo de la placa, está en [hardware_connection.md](hardware_connection.md).
+
 | Función | Pin actual | Propuesta | Motivo |
 | --- | --- | --- | --- |
 | RS485 inversor TX / RX / DE-RE | 17 / 16 / 4 | Sin cambios | |
