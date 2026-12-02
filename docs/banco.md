@@ -334,7 +334,7 @@ pio run -e esp32 -t upload -t monitor
 
 ## F3. Carga de la batería desde la red
 
-Sin consumo en el sitio, el setpoint de red pide importar 40 kW: el inversor usa la red para cargar la batería, hasta el límite de carga (764). Es la forma normal de cargar la batería.
+El 353 es un **objetivo** de potencia de red (ya probado): sin consumo en el sitio, el inversor importa los 40 kW y todo va a la batería, hasta el límite de carga (764). Es la forma normal de cargar la batería.
 
 - [ ] La batería empieza a cargar: `battery CARGANDO`, y la corriente del BMS es **positiva**. Esto verifica el **signo de la corriente** (pendiente de la parte 1).
 - [ ] La corriente de carga queda cerca de **25 A** (`charge_current_a`). Anotar el valor real.
@@ -343,8 +343,6 @@ Sin consumo en el sitio, el setpoint de red pide importar 40 kW: el inversor usa
 - [ ] Volver `charge_current_a` a 25.
 
 Si la batería está llena (SOC 99 %), el BMS puede no aceptar carga: anotarlo y seguir.
-
-Este paso verifica también **cómo interpreta el inversor el 353**: como objetivo de potencia de red (importa los 40 kW y el excedente va a la batería, hasta el límite de 764) o como tope (importa solo lo que hace falta). Si con la batería lejos de llena no carga nada, es lo segundo: anotarlo, porque cambia cómo se carga la batería en el diseño.
 
 ## F4. Descarga (si hay alguna carga en el sitio)
 
