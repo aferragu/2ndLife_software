@@ -3,6 +3,7 @@
 namespace {
 
 struct Builder {
+    explicit Builder(TelemetryItem* items) : out(items) {}
     TelemetryItem* out;
     size_t n = 0;
     void add(const char* key, float value) {

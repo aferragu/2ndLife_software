@@ -93,10 +93,13 @@ ParamStatus params_check_value(ParamId id, double value);
 bool params_consistent(const Params& p, const char** rule = nullptr);
 
 struct ParamUpdate {
+    // Allows {key, value} initialization (C++11, the ESP32 toolchain).
+    ParamUpdate(const char* k = nullptr, double v = 0)
+        : key(k), value(v), status(ParamStatus::Ok), id(ParamId::Count) {}
     const char* key;
     double value;
-    ParamStatus status = ParamStatus::Ok;  // filled in by params_apply()
-    ParamId id = ParamId::Count;           // filled in by params_apply()
+    ParamStatus status;  // filled in by params_apply()
+    ParamId id;          // filled in by params_apply()
 };
 
 // Applies a set of updates received together (for example, one MQTT message).
