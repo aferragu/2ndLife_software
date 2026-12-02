@@ -1,11 +1,12 @@
 # Pruebas de banco
 
-Dos partes:
+Tres partes:
 
 - **[Parte 1](#parte-1--un-periférico-por-vez):** una prueba por periférico, para verificar el cableado y el equipo de a uno.
 - **[Parte 2](#parte-2--firmware-de-la-etapa-4-control-en-seco):** el firmware de la etapa 4 completo, con el control calculando sus salidas sin escribirlas en el inversor.
+- **[Parte 3](#parte-3--firmware-de-la-etapa-5-escrituras-al-inversor):** el firmware de la etapa 5, que **escribe en el inversor**.
 
-Ninguna de las dos escribe en el inversor. Cableado y pines: [hardware_connection.md](hardware_connection.md).
+Las partes 1 y 2 no escriben en el inversor. Cableado y pines: [hardware_connection.md](hardware_connection.md).
 
 ---
 
@@ -265,6 +266,135 @@ Al terminar, **volver los cuatro umbrales a sus valores por defecto, en este ord
 **No se prueban en el banco:** el SOC mínimo y el SOC bajo en isla (haría falta descargar la batería) y el signo de la corriente (haría falta cargarla o descargarla). Están cubiertos por las pruebas de la PC y quedan para la etapa 5.
 
 ## Registro de la parte 2
+
+| Fecha | Paso | Resultado | Notas |
+| --- | --- | --- | --- |
+| | | | |
+
+---
+
+# Parte 3 — Firmware de la etapa 5 (escrituras al inversor)
+
+El firmware de la etapa 5 hace lo mismo que el de la etapa 4 y además **escribe las salidas en el inversor**: la configuración, el bloque de batería (6000 a 6010), los límites de corriente (763, 764), el setpoint de red (353) y el encendido o apagado (650 o 651). Qué escribe y cuándo: [firmware.md](firmware.md), sección 3. En qué se diferencia del EMS original: [ems_original.md](ems_original.md), sección 8.
+
+La prueba va de menos a más: primero sin escribir (F1), después escribiendo sin carga (F2 a F10), y la isla al final (F11).
+
+## Antes de empezar
+
+- **Parte 2 hecha:** las salidas calculadas ya se verificaron con la etapa 4.
+- **Firmware:** la rama de la etapa 5.
+  ```
+  git fetch
+  git checkout firmware/etapa-5
+  ```
+- **Un solo maestro en el RS485:** el ESP32 es el único que le habla al inversor. Nada del EMS original ni de v1 conectado.
+- **DE y RE puenteados** en el MAX485 del inversor, y `hil_inverter` respondiendo (parte 1, prueba 6).
+- **Sin vehículo ni cargador** conectados, salvo donde se indica.
+- **Alguien junto al inversor** con acceso a su seccionador, por si hay que cortarlo a mano.
+- **Dispositivo de prueba** de ThingsBoard en `TB_ACCESS_TOKEN`, con `limit_power` = 40 y los demás atributos compartidos en sus valores por defecto (los umbrales de temperatura, sobre todo).
+
+## Cómo leer el resumen
+
+Además de las líneas de la parte 2, el resumen cada 10 s trae:
+
+```
+  inverter writes: ok 152, failed 0
+  outputs: inverter ON (650), 353 = -40.0 kW, 764 charge 25.0 A, 763 discharge 81.0 A, 6000s BMS values, fans OFF
+```
+
+- `inverter writes`: escrituras hechas y fallidas desde el arranque. En régimen suben entre 30 y 60 cada 10 s.
+- `outputs`: ahora sin "(read-only build, not written)": lo que se muestra es lo que se escribe.
+- Entre resúmenes pueden aparecer líneas del log:
+  - `[inverter] write 6009 rejected: illegal data address`: el inversor respondió que no acepta ese registro o ese valor. **Anotar cuál.**
+  - `[inverter] write 353 failed: response timed out`: no respondió (cableado, o el inversor apagado).
+
+## F1. Solo lectura
+
+```
+pio run -e esp32_readonly -t upload -t monitor
+```
+
+- [ ] Al arrancar dice `(read-only: no writes to the inverter)`.
+- [ ] La línea `outputs` dice `(read-only build, not written)` y `inverter writes: ok 0, failed 0`.
+- [ ] Las salidas coinciden con las de la parte 2 (E2 y E3) con los mismos atributos.
+- [ ] El inversor responde (`inverter: up`) y no cambia de estado: nadie le escribe.
+
+## F2. Secuencia de arranque
+
+Con el inversor encendido y conectado:
+
+```
+pio run -e esp32 -t upload -t monitor
+```
+
+- [ ] En los primeros segundos, `inverter writes` llega a unas 28 escrituras con `failed 0`: la configuración, el bloque de batería, los límites, el setpoint y el encendido al final. Si el BMS todavía no dio un dato válido, son 17 y el bloque de batería sale después.
+- [ ] Ninguna línea `rejected`. Si aparece, anotar el registro: si es uno del bloque de batería que el EMS original no escribe (6000, 6001, 6002, 6004, 6007 a 6010), se vuelve a escribir solo 6003, 6005 y 6006.
+- [ ] En la línea `inverter:` del resumen, `run 1`: el inversor arrancó con el 650.
+- [ ] `inverter writes` sigue subiendo, entre 30 y 60 cada 10 s, y `failed` queda en 0.
+
+## F3. Carga de la batería desde la red
+
+Sin consumo en el sitio, el setpoint de red pide importar 40 kW: el inversor usa la red para cargar la batería, hasta el límite de carga (764). Es la forma normal de cargar la batería.
+
+- [ ] La batería empieza a cargar: `battery CARGANDO`, y la corriente del BMS es **positiva**. Esto verifica el **signo de la corriente** (pendiente de la parte 1).
+- [ ] La corriente de carga queda cerca de **25 A** (`charge_current_a`). Anotar el valor real.
+- [ ] Cambiar `charge_current_a` a 10: la corriente baja a unos 10 A en unos segundos.
+- [ ] Cambiar `charge_current_a` a 0: la batería deja de cargar (`battery STANDBY`).
+- [ ] Volver `charge_current_a` a 25.
+
+Si la batería está llena (SOC 99 %), el BMS puede no aceptar carga: anotarlo y seguir.
+
+## F4. Descarga (si hay alguna carga en el sitio)
+
+- [ ] Con una carga de unos pocos kW y `limit_power` = 0 (setpoint 0: no tomar nada de la red), la batería entrega lo que consume la carga: `battery DESCARGANDO`, corriente **negativa**, y la potencia de red (`grid` en la línea de mediciones) cerca de 0.
+- [ ] Volver `limit_power` a 40.
+
+## F5. Modo seguro
+
+- [ ] Apagar el WiFi más de 30 s: `cloud NO_CLOUD`, y el setpoint pasa a **−35 kW** (`safe_limit_power`). El inversor sigue funcionando.
+- [ ] Volver a prender el WiFi: al llegar los atributos, el setpoint vuelve a −40 kW.
+
+## F6. Apagado por protección y rearme
+
+Con los umbrales bajos de la parte 2 (E5 y E6: `cool_off_c` 22, `cool_on_c` 25, `cool_pot_c` 35, `cool_critical_c` 40, en ese orden):
+
+- [ ] Calentar el DHT por encima de 40 °C: `inverter OFF (651)`, y **el inversor se apaga de verdad** (`run 0` en el resumen).
+- [ ] Al enfriarse, sigue apagado (latch).
+- [ ] Por debajo de 35 °C, `reset_protection {"target":"thermal"}` responde `reset` y **el inversor vuelve a arrancar** (`run 1`).
+- [ ] Volver los umbrales a 60, 50, 35 y 30, en ese orden.
+
+## F7. Pérdida del BMS
+
+- [ ] Desconectar el CAN: a los 5 s, `bms invalid 1`. Si la batería estaba cargando (F3), deja de cargar: el firmware escribe 0 en 763, 764 y en las corrientes del bloque de batería. El inversor sigue funcionando con la red.
+- [ ] Reconectar: vuelve a cargar solo.
+
+## F8. ESP32 caído
+
+Verifica los timeouts del inversor (331 = 30 s y 339 = 1, apagado):
+
+- [ ] Apretar el botón de reset del ESP32: arranca de nuevo en unos segundos y el inversor **no** se apaga.
+- [ ] Desenchufar el ESP32: a los 30 s **el inversor se apaga solo**. Anotar el tiempo real.
+- [ ] Enchufarlo de nuevo: repite la secuencia de arranque (F2) y el inversor vuelve a arrancar.
+
+## F9. Inversor caído
+
+- [ ] Desconectar el RS485 del inversor: a las 3 fallas, `inverter: DOWN` y dejan de subir las escrituras.
+- [ ] Reconectar: `[inverter] answering again`, y `inverter writes` sube de golpe unas 13: se reescribe toda la configuración, por si el inversor se reinició.
+
+## F10. Carga del bus y configuración
+
+- [ ] `loop: ... max` por debajo de unos 300 ms la mayor parte del tiempo, salvo en las vueltas que intentan conectar a ThingsBoard (hasta unos 4 s).
+- [ ] Las lecturas de mediciones (`inverter measurements`) se siguen actualizando cada 20 s, y la alarma de gas (si responde) cada 3 s.
+- [ ] Apagar y prender el inversor desde su seccionador, con el ESP32 andando. Al volver, la configuración tiene que seguir aplicada: el inversor arranca y carga como en F3 sin que el ESP32 la reescriba (no hay `answering again` si el corte fue corto). Si no carga, el inversor perdió la configuración: anotarlo, hay que volver al refresco periódico.
+
+## F11. Isla (si se puede cortar la red de forma segura)
+
+- [ ] Cortar la red: **el inversor pasa a isla solo** (655 = 0). A los 5 s, `grid ISLAND`, el setpoint pasa a 0 y la descarga se limita a unos 72 A.
+- [ ] Con una carga chica conectada, el inversor la alimenta desde la batería.
+- [ ] Volver la red: el inversor vuelve a conectarse solo, y a los 5 s `grid ON_GRID`.
+- [ ] **Queda para el campo:** qué pasa con la tensión si el cargador del vehículo no baja la potencia a tiempo al pasar a isla.
+
+## Registro de la parte 3
 
 | Fecha | Paso | Resultado | Notas |
 | --- | --- | --- | --- |
