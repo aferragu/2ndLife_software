@@ -71,3 +71,7 @@ void can_poll(uint32_t now_ms, BmsData& bms) {
 }
 
 const CanStats& can_stats() { return stats; }
+
+void can_request(uint32_t now_ms) {
+    if (stats.ready) send_request(now_ms);
+}

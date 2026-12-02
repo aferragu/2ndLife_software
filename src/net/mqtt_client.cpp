@@ -16,6 +16,13 @@
 #include "logic/telemetry_map.h"
 #include "net/dns_async.h"
 
+// Device token. The bench test (test/hil/mqtt) builds with
+// -D MQTT_TOKEN=TB_TEST_ACCESS_TOKEN, so that its fake data goes to a test
+// device and not to the real one.
+#ifndef MQTT_TOKEN
+#define MQTT_TOKEN TB_ACCESS_TOKEN
+#endif
+
 namespace {
 
 constexpr const char* TB_HOST = "thingsboard.cloud";
@@ -249,7 +256,7 @@ void connect_to(uint32_t ip) {
     char client_id[32];
     snprintf(client_id, sizeof(client_id), "2ndlife-%012llx", ESP.getEfuseMac());
     mqtt.setServer(IPAddress(ip), TB_PORT);
-    if (mqtt.connect(client_id, TB_ACCESS_TOKEN, nullptr)) {
+    if (mqtt.connect(client_id, MQTT_TOKEN, nullptr)) {
         on_connected(millis());
         return;
     }
