@@ -10,7 +10,7 @@ Cableado y pines: [hardware_connection.md](hardware_connection.md).
 pio run -e hil_can -t upload -t monitor
 ```
 
-Cambiando `hil_can` por la prueba que corresponda. El monitor serie va a 115200. Las pruebas que aceptan teclas las leen del monitor: escribir la letra y Enter.
+Cambiando `hil_can` por la prueba que corresponda. El monitor serie va a 115200. Las pruebas que aceptan teclas las leen del monitor: en VS Code, hacer clic dentro de la terminal del monitor y escribir la letra. Cada tecla tiene que mostrar una respuesta en el monitor (por ejemplo `fan relay ON`); si no aparece, la tecla no llegó.
 
 Al terminar, volver a cargar el firmware (`pio run -e esp32 -t upload`).
 
@@ -126,4 +126,5 @@ Con todo verificado, el firmware (`pio run -e esp32 -t upload -t monitor`) muest
 
 | Fecha | Prueba | Resultado | Notas (valores anotados, problemas) |
 | --- | --- | --- | --- |
+| 2026-12-02 | `hil_dht_relay` | OK | DHT: 28 lecturas seguidas sin fallas, ~20,7 °C y 43 %. Relé: se prende y apaga con `f`; activo en alto (`HIGH` = encendido), como supone el firmware. Pendiente: confirmar que la temperatura sube al calentar el sensor |
 | | | | |
