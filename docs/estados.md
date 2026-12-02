@@ -107,7 +107,7 @@ En cada ciclo de control calcula estas salidas, cada una con sus reglas evaluada
 | Setpoint de red (353) | 1. ISLA → 0. 2. ARRANQUE o SIN_NUBE → −`safe_limit_power`. 3. CONECTADO → −`limit_power` |
 | Corriente de carga (764) | 1. BMS inválido → 0. 2. Si no → mín(`charge_current_a`, `bms_max_charge_a`) |
 | Corriente de descarga (763) | 1. BMS inválido o SOC mínimo → 0. 2. ISLA → mín(`inv_max_discharge_a`, `bms_max_discharge_a`, `safe_limit_power_offgrid` / `bms_voltage_v`). 3. Si no → mín(`inv_max_discharge_a`, `bms_max_discharge_a`) |
-| Pasamanos BMS → inversor (6000s) | 1. BMS válido → escribir los valores del BMS. 2. BMS inválido → escribir los últimos SOC y tensión válidos, con corrientes en 0 (ver 4.1) |
+| Pasamanos BMS → inversor (6000s) | 1. BMS válido → escribir los valores del BMS. 2. BMS inválido → escribir los últimos SOC y tensión válidos, con corrientes en 0 (ver 4.1). En ambos casos, 6007 y 6008 (límites de potencia) se escriben siempre con `bat_max_charge_kw` y `bat_max_discharge_kw`: son valores fijos de referencia del pack que solo actúan como respaldo, porque el control se hace por corriente. Se refrescan como el resto del bloque, para que no quede un valor remanente en el inversor |
 | Ventiladores | 1. Gas o temperatura crítica → ON. 2. DHT caído → ON. 3. Si no → lo que diga la máquina térmica |
 | Placas calefactoras | Siempre OFF (sin heating por ahora) |
 

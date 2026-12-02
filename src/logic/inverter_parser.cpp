@@ -1,0 +1,70 @@
+#include "logic/inverter_parser.h"
+#include "logic/inverter_registers.h"
+
+namespace {
+
+float s16(uint16_t raw, float factor) {
+    return (int16_t)raw * factor;
+}
+
+bool bit(uint16_t value, int n) {
+    return (value >> n) & 1;
+}
+
+}  // namespace
+
+InverterStatus inverter_parse_status(uint16_t s) {
+    InverterStatus o;
+    o.fault = bit(s, 0);
+    o.alarm = bit(s, 1);
+    o.running = bit(s, 2);
+    o.grid_tied = bit(s, 3);
+    o.off_grid = bit(s, 4);
+    o.derating = bit(s, 5);
+    o.standby = bit(s, 7);
+    return o;
+}
+
+bool inverter_grid_present(uint16_t reg52) {
+    return bit(reg52, 13);
+}
+
+void inverter_parse_ac(const uint16_t* r, InverterAc& o) {
+    // Offsets relative to register 100.
+    o.freq_hz = s16(r[0], scale::FREQ_HZ);
+    // r[1..3]: line voltages, not used
+    o.i_a = s16(r[4], scale::CURRENT_A);
+    o.i_b = s16(r[5], scale::CURRENT_A);
+    o.i_c = s16(r[6], scale::CURRENT_A);
+    o.v_a = s16(r[7], scale::VOLTAGE_V);
+    o.v_b = s16(r[8], scale::VOLTAGE_V);
+    o.v_c = s16(r[9], scale::VOLTAGE_V);
+    o.p_a_kw = s16(r[10], scale::POWER_KW);
+    o.p_b_kw = s16(r[11], scale::POWER_KW);
+    o.p_c_kw = s16(r[12], scale::POWER_KW);
+    // r[13..18]: reactive and apparent power per phase; r[19..21]: power factor per phase
+    o.p_kw = s16(r[22], scale::POWER_KW);
+    o.q_kvar = s16(r[23], scale::REACTIVE_KVAR);
+    // r[24]: total apparent power
+    o.pf = s16(r[25], scale::POWER_FACTOR);
+}
+
+void inverter_parse_dc(const uint16_t* r, InverterDc& o) {
+    // Offsets relative to register 141.
+    o.p_kw = s16(r[0], scale::POWER_KW);
+    o.v = s16(r[1], scale::VOLTAGE_V);
+    o.a = s16(r[2], scale::CURRENT_A);
+}
+
+void inverter_parse_grid(const uint16_t* r, uint16_t grid_power, GridMeasurements& o) {
+    // Offsets relative to register 170.
+    o.freq_hz = s16(r[0], scale::FREQ_HZ);
+    // r[1..3]: line voltages, not used
+    o.i_a = s16(r[4], scale::CURRENT_A);
+    o.i_b = s16(r[5], scale::CURRENT_A);
+    o.i_c = s16(r[6], scale::CURRENT_A);
+    o.v_a = s16(r[7], scale::VOLTAGE_V);
+    o.v_b = s16(r[8], scale::VOLTAGE_V);
+    o.v_c = s16(r[9], scale::VOLTAGE_V);
+    o.p_kw = s16(grid_power, scale::POWER_KW);
+}

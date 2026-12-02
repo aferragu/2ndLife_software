@@ -142,6 +142,8 @@ El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en fl
 | `safe_limit_power_offgrid` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
 | `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard. El ESP32 la satura con `bms_max_charge_a` |
 | `inv_max_discharge_a` | A | 90 | 0–150 | Tope general de corriente de descarga |
+| `bat_max_charge_kw` | kW | 50 | 5–60 | Límite de potencia de carga del bloque de batería (registro 6007). Valor de referencia del pack, *a confirmar con Sebastián*: el control se hace por corriente y este límite solo actúa como respaldo |
+| `bat_max_discharge_kw` | kW | 50 | 5–60 | Ídem para descarga (registro 6008) |
 | `soc_min_pct` | % | 10 | 5–30 | Piso de SOC de último recurso |
 | `soc_min_offgrid_pct` | % | 15 | 10–50 | En isla, SOC por debajo del cual se apaga el inversor |
 
@@ -194,6 +196,8 @@ Se escriben al arrancar y cuando cambian.
 | `inv_cfg_ems_timeout_ms` | 331 | 30000 | Tiempo sin escrituras del EMS para que el inversor actúe solo (el registro va en 0,1 s: 300). Rango 10000–120000. Es más largo que lo que tarda el ESP32 en reiniciarse por el watchdog y volver a escribir, para que un reinicio no apague el inversor; si el ESP32 queda colgado de verdad, el inversor se apaga en 30 s |
 | `inv_cfg_ems_timeout_action` | 339 | 1 | Acción al vencer el timeout de EMS: 0 standby, 1 apagado. Cualquiera de las dos corta la carga del vehículo |
 | `inv_cfg_bms_timeout_s` | 324 | 10 | Tiempo sin datos en los registros 6000 para que el inversor deje de usar la batería |
+
+Los valores por defecto de esta tabla replican lo que escribe el EMS original del fabricante, según las capturas Modbus. Además, el firmware escribe con valores fijos, sin parámetro, 329 = 1, 334 = 1 y 351 = 2, como el EMS original. En el caso de 652 y 656, la tabla del protocolo dice que solo aceptan 1 (arrancar) o 2 (parar), pero el EMS escribe 0 en cada ciclo; se mantiene ese valor.
 
 ## 6. RPC (ThingsBoard → ESP32)
 

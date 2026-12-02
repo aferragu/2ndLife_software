@@ -1,0 +1,129 @@
+# EMS original del fabricante
+
+Qué hace el EMS de SinoSoar (ENEMS) con el inversor por Modbus, según las capturas tomadas en el banco, y qué se aprendió de las pruebas. Es la referencia para los valores que replica el firmware (por ejemplo, los defaults de configuración del inversor en [telemetria.md](telemetria.md), sección 5.4).
+
+Este documento reúne análisis hechos en conversaciones anteriores. Los archivos de captura no están en el repositorio; los valores de abajo son los que se extrajeron de ellos.
+
+## 1. Fuentes
+
+| Fuente | Qué es | Confiabilidad |
+| --- | --- | --- |
+| `prueba_modbus.pcapng` | Tráfico Modbus RTU crudo, unos 55 s, 2076 paquetes. EMS del fabricante | Alta: se decodificó trama por trama |
+| `Test 00 Inicialización.txt` (y `Test 00_1`) | Log de un sniffer, unos 67 s (13:37:59 a 13:39:06). EMS del fabricante | Media: ver nota |
+| `Test 01` a `Test 07.txt` | Logs del mismo sniffer durante las pruebas de la sección 5 | Media |
+| `Inicializacion_20052026_1450.txt` | Log de otra herramienta | Baja: las líneas de eco aparecen corridas (cada "Write addr: X" seguido de un eco de otra dirección). El `.pcapng` muestra que el eco real coincide; es un defecto del registrador |
+| Planilla de pruebas | Resultados anotados a mano de los tests 1 a 7 | Ver sección 5 |
+
+## 2. Escrituras del EMS
+
+El EMS **reescribe la configuración en cada ciclo**, no solo al arrancar. Usa siempre la función 0x06 (un registro por escritura).
+
+### 2.1 Configuración (cada ciclo, unos 1 s)
+
+| Registro | Valor | Significado | Observación |
+| --- | --- | --- | --- |
+| 763 | 1500 | Corriente máxima de descarga DC: 150 A | |
+| 764 | 0 | Corriente máxima de carga DC | En `Test 00` es 0. Un análisis anterior lo registró en 1500; ver sección 6 |
+| 341 | 1 | Control de potencia activa por fase | La tabla indica 0 por defecto |
+| 652 | 0 | Interruptor de PV | La tabla dice que solo acepta 1 o 2 |
+| 795 | 0 | | Nombre ambiguo en la tabla |
+| 656 | 0 | Interruptor DC/DC | La tabla dice que solo acepta 1 o 2 |
+| 873 | 1 | Bit 0: anti-reflujo (autoconsumo) | Habilita el control de potencia de red por el 353 |
+| 353 | Ver 2.3 | Potencia de red | |
+| 650 | 1 | Encendido | Se escribe en cada ciclo, al final de la secuencia |
+
+### 2.2 Modo BMS por EMS (cada 10 s)
+
+Solo en `Test 00`. No aparecen en `prueba_modbus.pcapng`.
+
+| Registro | Valor | Significado |
+| --- | --- | --- |
+| 329 | 1 | El inversor toma los datos de batería del bloque 6000 (esclavo) |
+| 334 | 1 | Potencia limitada según los datos de batería |
+| 351 | 2 | Regulación de potencia en isla. El valor 2 **no está documentado**: la tabla solo define 0 y 1 |
+
+Los tres se reescriben exactamente cada 10 s, el mismo valor por defecto del timeout de BMS del inversor (registro 324). Probablemente el EMS los reafirma por si el inversor los pierde.
+
+### 2.3 Potencia de red (registro 353)
+
+| Captura | Valores |
+| --- | --- |
+| `prueba_modbus.pcapng` | Siempre 65535 (−1 como int16), en las 111 escrituras. Significado no confirmado: posiblemente un valor especial |
+| `Test 00` | 0 durante los primeros 34 s; desde las 13:38:45 pasa a 20 (2,0 kW) y queda fijo |
+
+### 2.4 Datos de batería (bloque 6000)
+
+| Captura | Valores |
+| --- | --- |
+| `prueba_modbus.pcapng` | **No escribe** el bloque. Lo lee (6000, 23 registros, cada unos 0,7 s) y devuelve todo en cero |
+| `Test 00` | Escribe en cada ciclo `6003 = 1000` (SOC 100,0 %), `6005 = 0` (carga máxima 0 A), `6006 = 1500` (descarga máxima 150 A). Valores redondos y constantes: probablemente cargados a mano en el EMS para simular la batería |
+
+Las dos capturas corresponden a configuraciones distintas del EMS: el bloque 6000 se escribe solo cuando está activo el modo de 2.2 (329 = 1, 334 = 1).
+
+Escalas que confirma `Test 00`: SOC en 0,1 % (1000 = 100 %), corrientes en 0,1 A.
+
+## 3. Lecturas del EMS
+
+En cada ciclo:
+
+| Registro | Cantidad | Contenido |
+| --- | --- | --- |
+| 0 | 22 | Versiones de firmware |
+| 17 | | |
+| 32 | 1 | Estado |
+| 50 | 6 | Incluye el 52 (presencia de red) |
+| 100 | 50 | Mediciones AC del inversor |
+| 150 | 50 | Mediciones de red (incluye 170–192) |
+| 317 | 51 | Configuración (no identificado en detalle) |
+| 650 | | |
+| 757 | 36 | Configuración (no identificado en detalle) |
+| 840 | 39 | No identificado |
+| 6000 | 23 | Bloque de datos de batería |
+
+## 4. Secuencia de arranque
+
+Orden observado: configuración (763, 764, 341, 652, 795, 656, 873), 353, y **650 = 1 al final**. En `Test 00`, 329/334/351 se escriben cerca de los segundos 9 y 39 y luego cada 10 s.
+
+## 5. Pruebas en el banco
+
+Pruebas hechas con el EMS del fabricante, inversor SP60 y pack de unos 350 V. Las columnas de la planilla se transcriben con sus encabezados originales (potencias en kW); la columna "353 en el log" sale de los logs `Test 01` a `Test 07`. En la planilla, Pot BAT positiva es descarga y Pot red positiva es importación.
+
+| Test | Pot grid (EMS) | 353 en el log | SOC set (EMS) | Pot BAT | SOC | Pot Load | Pot red | Obs |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 5 | +5,0 | 50 | 6,3 | 99 | 1,5 | −5 | Descarga BESS |
+| 2 | −3 | −3,0 | 80 | −1,2 | 60 | 1,5 | 3 | Carga BESS |
+| 3 | −3 | −3,0 | 80 | 0 | 60 | 4 | 3 | Descansa la batería. Se sube de 1,5 a 4 kW la potencia consumida. Al desconectar las cargas, la batería vuelve a cargar a 1,2 kW (cargas 1,5 kW) |
+| 4 | −3 | **0** | 80 | 1,5 | 100 | 1,5 | 0 | Descarga BESS |
+| 5 | −3 | **0** | 80 | 4 | 100 | 4 | 0 | Descarga BESS |
+| 6 | 3 | **0** | 80 | 0 | 50 | 1,5 | 1,5 | |
+| 7 | 3 | **0** | 80 | 0 | 50 | 4 | 4 | |
+
+Datos de los logs que completan la planilla: en el test 3, `6003 = 600` (60,0 %, coincide con la columna SOC) y `6006 = 0` (descarga bloqueada, por eso la batería "descansa"); en los tests 6 y 7 la descarga también está bloqueada con `6006 = 0`.
+
+En los tests 4 a 7 el log muestra 353 = 0, no el valor de la planilla; los resultados son coherentes con 353 = 0. Probablemente el setpoint no se volvió a cargar entre pruebas. Esos cuatro tests no sirven para sacar conclusiones sobre el 353.
+
+## 6. Conclusiones
+
+**Confirmado:**
+
+- **Signo del 353:** negativo = tomar de la red. El signo del setpoint es opuesto al de la potencia de red medida (tests 1 a 3). Validado después en el banco con 5 kW: la red no supera el setpoint y, con 1,5 kW de carga, el resto va a la batería.
+- **Reparto red/batería:** con el 353 fijo, el inversor reparte solo. Si la carga supera el setpoint, la batería aporta la diferencia; si es menor, el excedente carga la batería (test 3).
+- **El bloque 6000 se puede escribir**, con 329 = 1 y 334 = 1.
+- **Los límites de corriente del bloque 6000 actúan:** con 6006 = 0 la batería no descarga (tests 3, 6 y 7).
+
+**Hallazgo importante: límites de potencia (6007 y 6008).** En una prueba con 353 alto, la batería no cargaba más de unos 10 kW (unos 28 A a 350 V), aunque 6005 permitía más. El bloque 6000 tiene además límites de **potencia**: 6007 (carga máxima, 0,1 kW) y 6008 (descarga máxima, 0,1 kW). El firmware no los escribía, y el inversor se quedaba con un valor remanente. Se descartó que fuera la curva de derateo por tensión del SP60: a 350 V permite unos 50 kW. Hay que escribirlos, calculados como corriente máxima del BMS × tensión del pack, o con un valor que no limite.
+
+**A confirmar:**
+
+- 764: 0 en `Test 00` y 1500 en un análisis anterior. Con 0, la carga igual quedó limitada por 6005, lo que sugiere que el inversor no usa el 764 en este modo.
+- 353 = −1 constante en `prueba_modbus.pcapng`: significado.
+- 351 = 2: valor no documentado.
+- Se observó que, después de escribir el 353, podría hacer falta forzar algún registro de la serie 700 para que el valor se aplique. No se identificó cuál ni se encontró en la tabla.
+- 795: la tabla lo nombra de forma distinta según la columna.
+
+## 7. Impacto en el diseño
+
+- Los valores por defecto de la configuración del inversor (`inv_cfg_*`) replican la sección 2.1.
+- La agenda de escrituras (firmware.md, sección 3) refresca cada registro al menos cada 5 s; cubre el período de 10 s de 329/334/351.
+- 6007 y 6008 se escriben siempre en el pasamanos con valores fijos de referencia del pack (`bat_max_charge_kw`, `bat_max_discharge_kw`, 50 kW por defecto, *a confirmar con Sebastián*). El control se hace por corriente; estos límites son un respaldo. En la prueba de banco quedó un valor remanente de 10 kW porque el firmware v1 no los escribía.
+- 329 y 334 ya los escribía el firmware v1; 351 = 2 se agrega a la configuración fija.
