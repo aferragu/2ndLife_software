@@ -119,6 +119,7 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
 
 - **Cristal de 8 MHz** (el componente dice `8.000` / `80000H208`). El firmware lo configura así; un módulo con cristal de 16 MHz no funciona sin cambiar el código.
 - **500 kbps**, tramas extendidas de 29 bits. El BMS tiene que estar configurado en protocolo **Pylontech HV**: soporta varios, y es el que está documentado.
+- El BMS responde con **dirección 0**: manda los IDs 0x4210 a 0x4280 tal cual, aunque el protocolo habla de direcciones 1 a 15. Con un solo pedido `0x4200` al arrancar sigue mandando sin pausa (verificado en el banco, `docs/banco.md`).
 - Alimentado desde la placa de expansión. Los niveles del SPI y la terminación del CAN ya están resueltos en el módulo.
 - Comparte SCK, MOSI y MISO con la pantalla; cada uno tiene su CS. Como los maneja el mismo lazo, nunca se usan a la vez.
 
