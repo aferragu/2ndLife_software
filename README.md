@@ -10,6 +10,7 @@ Firmware del gateway ESP32 del sistema 2ndLife: batería de segunda vida (BMS Py
 - [docs/thingsboard.md](docs/thingsboard.md): reglas y dashboards de ThingsBoard.
 - [docs/firmware.md](docs/firmware.md): organización del firmware y plan de trabajo.
 - [docs/ems_original.md](docs/ems_original.md): qué hace el EMS del fabricante según las capturas Modbus.
+- [docs/hardware_connection.md](docs/hardware_connection.md): qué va en cada pin del ESP32 y cómo se cablea cada módulo.
 
 ## Compilar
 

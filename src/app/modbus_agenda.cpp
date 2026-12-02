@@ -1,0 +1,64 @@
+#include "app/modbus_agenda.h"
+
+namespace {
+
+uint32_t bit(ModbusTask t) { return 1UL << (uint8_t)t; }
+
+// Highest priority first.
+const ModbusTask PRIORITY[] = {
+    ModbusTask::InvStatus, ModbusTask::InvCondition, ModbusTask::GasBlock,
+    ModbusTask::InvAc,     ModbusTask::InvDc,        ModbusTask::InvGrid,
+    ModbusTask::InvGridPower,
+};
+
+const uint32_t INV_MEASUREMENTS = bit(ModbusTask::InvAc) | bit(ModbusTask::InvDc) |
+                                  bit(ModbusTask::InvGrid) | bit(ModbusTask::InvGridPower);
+
+}  // namespace
+
+void agenda_tick(ModbusAgenda& a, uint32_t now, const AgendaTimes& t,
+                 bool inverter_down, bool gas_down) {
+    if (!a.started) {
+        // Everything is due on the first pass.
+        a.started = true;
+        a.last_inv_cycle_ms = now - t.inv_cycle_ms;
+        a.last_inv_measurements_ms = now - t.inv_measurements_ms;
+        a.last_gas_ms = now - t.gas_ms;
+    }
+
+    if (inverter_down) {
+        // One attempt per cycle; no measurements until it answers again.
+        a.pending &= ~(INV_MEASUREMENTS | bit(ModbusTask::InvCondition));
+    }
+
+    if (now - a.last_inv_cycle_ms >= t.inv_cycle_ms) {
+        a.last_inv_cycle_ms = now;
+        a.pending |= bit(ModbusTask::InvStatus);
+        if (!inverter_down) a.pending |= bit(ModbusTask::InvCondition);
+    }
+
+    if (!inverter_down && now - a.last_inv_measurements_ms >= t.inv_measurements_ms) {
+        a.last_inv_measurements_ms = now;
+        a.pending |= INV_MEASUREMENTS;
+    }
+
+    const uint32_t gas_period = gas_down ? t.gas_down_ms : t.gas_ms;
+    if (now - a.last_gas_ms >= gas_period) {
+        a.last_gas_ms = now;
+        a.pending |= bit(ModbusTask::GasBlock);
+    }
+}
+
+ModbusTask agenda_next(ModbusAgenda& a) {
+    for (ModbusTask t : PRIORITY) {
+        if (a.pending & bit(t)) {
+            a.pending &= ~bit(t);
+            return t;
+        }
+    }
+    return ModbusTask::None;
+}
+
+bool agenda_is_pending(const ModbusAgenda& a, ModbusTask task) {
+    return (a.pending & bit(task)) != 0;
+}

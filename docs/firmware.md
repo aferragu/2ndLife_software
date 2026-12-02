@@ -94,19 +94,20 @@ src/
   app/
     state.*             SystemState (sección 4)
     params.*            Tabla de parámetros, validación, flash (sección 6)
-    modbus_agenda.*     Agenda y manejo de equipos caídos (sección 3)
+    modbus_agenda.*     Agenda de Modbus (sección 3)
+    readings.*          Ejecuta cada lectura y la vuelca al estado
   logic/                Código puro, probado en la PC
     bms_parser.*        Frames CAN → datos del BMS
     inverter_parser.*   Registros → datos del inversor
     gas_parser.*        Registros → alarma de gas
+    device_health.*     Fallas seguidas y equipo caído (sección 3)
     machines.*          Máquinas A–E (estados.md)
     protections.*       Protecciones (arquitectura.md, 4.2)
     resolver.*          Salidas a partir de máquinas y protecciones
     telemetry_map.*     Estado → keys de telemetría y atributos (telemetria.md)
   drivers/              Solo hardware, sin decisiones
     can_mcp2515.*
-    inverter_io.*       Lecturas y escrituras de registros con ModbusMaster
-    gas_io.*
+    modbus_io.*         Lecturas y escrituras con ModbusMaster, un bus por equipo
     dht_io.*
     relays.*
     display.*           Pantalla TFT
@@ -148,7 +149,7 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 - Se leen frames hasta vaciar los dos buffers de recepción del MCP2515 en cada vuelta, sin esperar a que lleguen (reemplaza la espera de 1,5 s de hoy y corrige la pérdida de frames).
 - Se aplica la máscara de dirección a los IDs (`0x4210 + dirección`).
 - Se corrigen los errores de parseo conocidos (`balance_charge_request`, `discharge_forbidden`).
-- El pedido `0x4200` se reenvía periódicamente si el BMS lo necesita (*a verificar*).
+- El pedido `0x4200` se manda al arrancar: en el banco, con el firmware v1, un solo pedido alcanzó para que el BMS empezara a mandar sus frames periódicamente. Se repite solo si pasan 3 s sin recibir nada (por ejemplo, si el BMS se reinició).
 
 **Modbus (inversor y gas).** ModbusMaster sin cambios, cada equipo en su puerto. El manejo de equipos caídos está en la agenda (sección 3).
 
@@ -167,6 +168,8 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 - **RPC:** `reset_protection` lo resuelve el control, que decide si rearma; la respuesta vuelve por MQTT.
 
 ## 9. Pines
+
+El cableado completo, con el dibujo de la placa, está en [hardware_connection.md](hardware_connection.md).
 
 | Función | Pin actual | Propuesta | Motivo |
 | --- | --- | --- | --- |
@@ -211,9 +214,9 @@ Entornos de PlatformIO resultantes: `esp32` (firmware), `native` (pruebas en la 
 | Código actual | Destino |
 | --- | --- |
 | `bms_parser`, `inverter_parser`, `gas_parser` | `logic/`, con las correcciones de la sección 7 y pruebas unitarias |
-| Mapa de registros (`inverter.h`, `inverter_scales.h`) | `drivers/inverter_io` |
+| Mapa de registros (`inverter.h`, `inverter_scales.h`) | `logic/inverter_registers.h` |
 | `bms_can.cpp` | Base de `drivers/can_mcp2515`, con el drenado de buffers |
-| `gas_alarm.cpp`, `dht_sensor.cpp` | Base de `drivers/gas_io` y `drivers/dht_io` |
+| `inverter.cpp`, `gas_alarm.cpp`, `dht_sensor.cpp` | Base de `drivers/modbus_io` y `drivers/dht_io` |
 | `cooling_control.cpp` | Referencia para la máquina D; se reescribe como código puro |
 | `thermal_control.cpp`, `telemetria.cpp`, `main.cpp` | Se reemplazan |
 | `test/test_leer_registros` | Se conserva como herramienta de diagnóstico |
@@ -240,7 +243,7 @@ Cada etapa es un PR que se puede probar por sí mismo.
 - [ ] Sentido del bit 13 del registro 52 (cortando la red).
 - [ ] El inversor vuelve a encender con 650 tras un apagado por timeout de EMS.
 - [ ] Comportamiento del cargador e inversor al pasar a isla y ante una demanda mayor que la que permite la batería.
-- [ ] El BMS necesita o no el pedido `0x4200` periódico, y con qué dirección responde.
+- [ ] El BMS sigue mandando sus frames sin repetir el pedido `0x4200`, y con qué dirección responde.
 - [ ] Convención de signo de `bms_current_a`.
 - [ ] El pin de CS del CAN (GPIO 15) no afecta el arranque.
 - [ ] Peor caso de una vuelta del lazo por debajo de 3 s: inversor desconectado, alarma de gas desconectada y sin internet, a la vez.

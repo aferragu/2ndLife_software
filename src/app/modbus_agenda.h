@@ -1,0 +1,50 @@
+#pragma once
+
+// Modbus agenda (docs/firmware.md, section 3): decides which single Modbus
+// transaction runs in each pass of the loop. Stage 2: reads only; the writes
+// of the resolver are added in stage 5.
+//
+// Pure code: no Arduino or hardware dependencies, tested on the host.
+//
+// Each task is a pending flag. Timers raise flags; agenda_next() returns the
+// highest priority pending task and clears it. A flag raised again while still
+// pending is not queued twice, so a slow bus never piles up work.
+
+#include <stdint.h>
+
+enum class ModbusTask : uint8_t {
+    None = 0,
+    InvStatus,     // register 32
+    InvCondition,  // register 52 (grid present)
+    GasBlock,      // gas detector, registers 7000-7015
+    InvAc,         // registers 100-125
+    InvDc,         // registers 141-143
+    InvGrid,       // registers 170-179
+    InvGridPower,  // register 192
+};
+
+struct AgendaTimes {
+    uint32_t inv_cycle_ms = 1000;         // status reads
+    uint32_t inv_measurements_ms = 20000; // AC, DC, grid (telemetry_period_ms)
+    uint32_t gas_ms = 3000;
+    uint32_t gas_down_ms = 30000;         // gas detector down
+};
+
+struct ModbusAgenda {
+    uint32_t pending = 0;  // one bit per ModbusTask
+    uint32_t last_inv_cycle_ms = 0;
+    uint32_t last_inv_measurements_ms = 0;
+    uint32_t last_gas_ms = 0;
+    bool started = false;
+};
+
+// Raises the flags of the tasks that are due at `now`.
+// With the inverter down only register 32 is polled, once per cycle; with the
+// gas detector down it is polled every gas_down_ms.
+void agenda_tick(ModbusAgenda& a, uint32_t now, const AgendaTimes& t,
+                 bool inverter_down, bool gas_down);
+
+// Returns the highest priority pending task and clears it, or None.
+ModbusTask agenda_next(ModbusAgenda& a);
+
+bool agenda_is_pending(const ModbusAgenda& a, ModbusTask task);
