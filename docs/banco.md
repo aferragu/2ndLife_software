@@ -10,7 +10,7 @@ Cableado y pines: [hardware_connection.md](hardware_connection.md).
 pio run -e hil_can -t upload -t monitor
 ```
 
-Cambiando `hil_can` por la prueba que corresponda. El monitor serie va a 115200. Las pruebas que aceptan teclas las leen del monitor: escribir la letra y Enter.
+Cambiando `hil_can` por la prueba que corresponda. El monitor serie va a 115200. Las pruebas que aceptan teclas las leen del monitor: en VS Code, hacer clic dentro de la terminal del monitor y escribir la letra. Cada tecla tiene que mostrar una respuesta en el monitor (por ejemplo `fan relay ON`); si no aparece, la tecla no llegó.
 
 Al terminar, volver a cargar el firmware (`pio run -e esp32 -t upload`).
 
@@ -66,8 +66,9 @@ Si hay que cambiar la variante, probar `INITR_GREENTAB` o `INITR_REDTAB` en `src
 
 - [ ] El monitor muestra `MQTT connected`.
 - [ ] En *Latest telemetry* aparecen las keys `bms_*`, `inv_*`, `grid_*` y `env_*` de [telemetria.md](telemetria.md), cada 20 s.
-- [ ] En *Client attributes* aparecen `sys_fw_version` (`bench-test`), `inv_fw_version` y los `*_ok` en `true`.
+- [ ] En *Client attributes* aparecen `sys_fw_version` (`bench-test`), `inv_fw_version` y los `*_ok` en `true`. La tabla muestra 10 por página: algunos quedan en la segunda.
 - [ ] Al agregar el atributo compartido `telemetry_period_ms` = 30000, el monitor muestra `parameter telemetry_period_ms: 20000 -> 30000` y la telemetría pasa a cada 30 s.
+- [ ] El token de prueba es el correcto: si el monitor muestra `connection failed (state 5)`, ThingsBoard lo rechaza.
 - [ ] Al poner `safe_limit_power` = 99, aparece `sys_config_rejected` = `safe_limit_power=99 (out of range)` y el monitor no muestra el cambio. Al mandar después un valor válido, `sys_config_rejected` queda vacío.
 - [ ] El RPC `reset_protection` (desde un widget o la API) recibe `{"ok": false, "error": "protections not implemented yet"}`.
 - [ ] Cortando internet en el router, con el WiFi andando: el monitor sigue mostrando una línea cada 5 s (el lazo no se traba), `longest pass` no pasa de unos 4000 ms y no hay reinicios. Al volver internet, reconecta solo (reintentos a los 5, 10, 20 y cada 30 s).
@@ -99,7 +100,7 @@ Es la única comunicación que **nunca se probó con el equipo**: la dirección 
 - [ ] La concentración es cercana a 0 en aire limpio.
 - [ ] Si la alarma tiene botón de prueba o hay gas de prueba, el estado pasa a `ALARM LEVEL 1` o `2`.
 
-Si no responde: revisar A/B, DE y RE juntos (GPIO 25), la dirección y la velocidad configuradas en la alarma.
+Si da `response timed out`, la alarma no contestó nada: es cableado o configuración, no el registro. Revisar en este orden: DE **y** RE puenteados al GPIO 25 (si DE queda suelto, el módulo nunca transmite), A y B invertidos, la dirección, la velocidad y la paridad configuradas en la alarma (el firmware usa 1, 9600, 8N1).
 
 ## 6. Inversor (`hil_inverter`)
 
@@ -126,4 +127,9 @@ Con todo verificado, el firmware (`pio run -e esp32 -t upload -t monitor`) muest
 
 | Fecha | Prueba | Resultado | Notas (valores anotados, problemas) |
 | --- | --- | --- | --- |
+| 2026-12-02 | `hil_dht_relay` | OK | DHT: 28 lecturas seguidas sin fallas, ~20,7 °C y 43 %. Relé: se prende y apaga con `f`; activo en alto (`HIGH` = encendido), como supone el firmware. La temperatura sube al calentar el sensor con la mano |
+| 2026-12-02 | `hil_mqtt` | OK, con pendientes | Conecta y publica la telemetría y los atributos de cliente. Atributos compartidos: `telemetry_period_ms` = 30000 se aplica; `safe_limit_power` = 99 se rechaza y queda en `sys_config_rejected`; con 30 se aplica y `sys_config_rejected` se vacía. Pendientes: el corte de internet con el WiFi andando, y el RPC (se prueba en la etapa 4, cuando haga algo) |
+| 2026-12-02 | `hil_gas` | Falla | `response timed out` en todas las lecturas (la alarma no contesta). Causa: DE y RE mal conectados en el MAX485 del gas (lo mismo que en el del inversor); queda pendiente corregirlo y repetir la prueba |
+| 2026-12-02 | `hil_can` | OK, con pendientes | `MCP2515: ready`. Llegan los seis frames, unas 9 por segundo, con edad menor a 1 s; `requests` queda en 1 (un solo pedido alcanza); `overflows` 0. Hay otras ~9 tramas por segundo de IDs que el firmware no usa (`ignored`). El BMS responde con **dirección 0** (IDs 0x4210 a 0x4280 sin sumar nada). Valores en reposo: 346,5 V, SOC 99 %, SOH 100 %, celdas 3,829–3,857 V, 15–17 °C, estado *sleep*, pedido de balanceo activo, sin fallas, alarmas ni protecciones. Límites del BMS: corte de carga 373 V y de descarga 265 V; corriente máxima de carga 50 A y de descarga 81 A. `heartbeat` siempre en 0. Pendientes: el signo de la corriente cargando y descargando; comparar los valores con el software del BMS; 0 A se muestra como corriente positiva (+0,00004 A: el ESP32 fusiona la multiplicación por 0,1 y la resta del offset en coma flotante), a corregir aplicando el offset en enteros |
+| 2026-12-02 | `hil_inverter` | Falla, pendiente | Primero `response timed out` en todas las lecturas. Faltaba conectar un pin del MAX485: con eso algunas lecturas responden. DE y RE siguen sin puentear; se repite la prueba cuando estén puenteados. La configuración (pines 17/16/4, 115200 bps, dirección 1) es la misma de v1 |
 | | | | |
