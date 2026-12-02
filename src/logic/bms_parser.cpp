@@ -7,14 +7,9 @@ uint16_t u16(const uint8_t* d, int i) {
     return (uint16_t)(d[i] | (d[i + 1] << 8));
 }
 
-// Value with 0.1 resolution and an offset, as used by most fields. The
-// offset is applied in tenths, in integers, before converting to float, so a
-// raw value equal to the offset gives exactly 0. Computed as raw * 0.1 - 3000
-// in floats, the ESP32 fuses the multiply and the subtraction and 0 A came
-// out as +0.00004 A: a tiny "charging" current seen on the test bench with
-// the battery idle.
-float scaled(const uint8_t* d, int i, int32_t offset_tenths) {
-    return ((int32_t)u16(d, i) + offset_tenths) * 0.1f;
+// Value with 0.1 resolution and an offset, as used by most fields.
+float scaled(const uint8_t* d, int i, float offset) {
+    return u16(d, i) * 0.1f + offset;
 }
 
 bool frame_for_base(uint32_t base, BmsFrame* frame) {
@@ -45,7 +40,7 @@ bool bms_parse_frame(uint32_t can_id, const uint8_t* d, uint8_t len,
     switch (frame) {
         case BMS_FRAME_4210:
             bms.voltage_v = scaled(d, 0, 0);
-            bms.current_a = scaled(d, 2, -30000);
+            bms.current_a = scaled(d, 2, -3000.0f);
             // bytes 4-5: BMS board temperature, not used
             bms.soc_pct = d[6];
             bms.soh_pct = d[7];
@@ -54,8 +49,8 @@ bool bms_parse_frame(uint32_t can_id, const uint8_t* d, uint8_t len,
         case BMS_FRAME_4220:
             bms.charge_cutoff_v = scaled(d, 0, 0);
             bms.discharge_cutoff_v = scaled(d, 2, 0);
-            bms.max_charge_a = scaled(d, 4, -30000);
-            bms.max_discharge_a = scaled(d, 6, -30000);
+            bms.max_charge_a = scaled(d, 4, -3000.0f);
+            bms.max_discharge_a = scaled(d, 6, -3000.0f);
             break;
 
         case BMS_FRAME_4230:
@@ -64,8 +59,8 @@ bool bms_parse_frame(uint32_t can_id, const uint8_t* d, uint8_t len,
             break;
 
         case BMS_FRAME_4240:
-            bms.temp_cell_max_c = scaled(d, 0, -1000);
-            bms.temp_cell_min_c = scaled(d, 2, -1000);
+            bms.temp_cell_max_c = scaled(d, 0, -100.0f);
+            bms.temp_cell_min_c = scaled(d, 2, -100.0f);
             // bytes 4-7: cell numbers, not used (not reliable in this BMS)
             break;
 
