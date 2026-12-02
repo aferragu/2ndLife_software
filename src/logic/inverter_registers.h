@@ -8,6 +8,10 @@
 
 namespace reg {
 
+// --- Read: identification --------------------------------------------------
+constexpr uint16_t VERSION_START = 0;   // 0-21: model and firmware versions
+constexpr uint16_t VERSION_COUNT = 22;
+
 // --- Read: state ---------------------------------------------------------
 constexpr uint16_t STATUS = 32;      // bit field, see inverter_parse_status()
 constexpr uint16_t CONDITION = 52;   // bit 13: grid present

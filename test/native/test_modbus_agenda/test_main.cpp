@@ -97,6 +97,17 @@ void test_millis_wraparound() {
     TEST_ASSERT_EQUAL((int)ModbusTask::InvStatus, (int)agenda_next(a));
 }
 
+void test_version_requested_once_with_lowest_priority() {
+    ModbusAgenda a;
+    agenda_tick(a, 0, T, false, false);
+    agenda_request(a, ModbusTask::InvVersion);
+    ModbusTask last = ModbusTask::None;
+    for (ModbusTask t = agenda_next(a); t != ModbusTask::None; t = agenda_next(a)) last = t;
+    TEST_ASSERT_EQUAL((int)ModbusTask::InvVersion, (int)last);
+    agenda_tick(a, 1000, T, false, false);
+    TEST_ASSERT_FALSE(agenda_is_pending(a, ModbusTask::InvVersion));
+}
+
 void test_health_goes_down_after_limit_and_recovers() {
     DeviceHealth h;
     health_record(h, false, 3);
@@ -121,6 +132,7 @@ int main(int, char**) {
     RUN_TEST(test_inverter_down_only_status_once_per_cycle);
     RUN_TEST(test_slow_passes_do_not_pile_up);
     RUN_TEST(test_millis_wraparound);
+    RUN_TEST(test_version_requested_once_with_lowest_priority);
     RUN_TEST(test_health_goes_down_after_limit_and_recovers);
     return UNITY_END();
 }

@@ -21,6 +21,7 @@ enum class ModbusTask : uint8_t {
     InvDc,         // registers 141-143
     InvGrid,       // registers 170-179
     InvGridPower,  // register 192
+    InvVersion,    // registers 0-21, once after boot
 };
 
 struct AgendaTimes {
@@ -48,3 +49,6 @@ void agenda_tick(ModbusAgenda& a, uint32_t now, const AgendaTimes& t,
 ModbusTask agenda_next(ModbusAgenda& a);
 
 bool agenda_is_pending(const ModbusAgenda& a, ModbusTask task);
+
+// Raises the flag of a one-off task (InvVersion).
+void agenda_request(ModbusAgenda& a, ModbusTask task);

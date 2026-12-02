@@ -1,0 +1,35 @@
+#include "app/client_attributes.h"
+
+bool device_ok(const DeviceHealth& h) { return h.ok_total > 0 && !h.down; }
+
+void client_attributes_update(const SystemState& s, uint32_t now_ms,
+                              const char* fw_version, AttributeTable& t) {
+    const BmsData& b = s.bms;
+    const InverterState& inv = s.inverter;
+    const uint32_t bms_timeout = (uint32_t)s.params.get(ParamId::BmsTimeoutMs);
+
+    attr_set_bool(t, ClientAttr::BmsDataOk, bms_data_fresh(b, now_ms, bms_timeout));
+    attr_set_bool(t, ClientAttr::InvCommOk, device_ok(inv.health));
+    attr_set_bool(t, ClientAttr::EnvSensorOk, device_ok(s.env.health));
+    attr_set_bool(t, ClientAttr::GasSensorOk, device_ok(s.gas.health));
+
+    // Last known values; no value is published until the first reading.
+    if (inv.status_rx_ms != 0) {
+        attr_set_bool(t, ClientAttr::InvRunning, inv.status.running);
+        attr_set_bool(t, ClientAttr::InvGridTied, inv.status.grid_tied);
+    }
+    if (bms_frame_received(b, BMS_FRAME_4220)) {
+        attr_set_number(t, ClientAttr::BmsChargeCutoffV, b.charge_cutoff_v);
+        attr_set_number(t, ClientAttr::BmsDischargeCutoffV, b.discharge_cutoff_v);
+    }
+    if (bms_frame_received(b, BMS_FRAME_4280)) {
+        attr_set_bool(t, ClientAttr::BmsChargeForbidden, b.charge_forbidden);
+        attr_set_bool(t, ClientAttr::BmsDischargeForbidden, b.discharge_forbidden);
+    }
+
+    attr_set_text(t, ClientAttr::SysFwVersion, fw_version);
+    if (inv.version[0] != '\0') attr_set_text(t, ClientAttr::InvFwVersion, inv.version);
+    if (s.cloud.config_rejected[0] != '\0') {
+        attr_set_text(t, ClientAttr::SysConfigRejected, s.cloud.config_rejected);
+    }
+}

@@ -1,4 +1,6 @@
 #include "logic/inverter_parser.h"
+
+#include <stdio.h>
 #include "logic/inverter_registers.h"
 
 namespace {
@@ -67,4 +69,22 @@ void inverter_parse_grid(const uint16_t* r, uint16_t grid_power, GridMeasurement
     o.v_b = s16(r[8], scale::VOLTAGE_V);
     o.v_c = s16(r[9], scale::VOLTAGE_V);
     o.p_kw = s16(grid_power, scale::POWER_KW);
+}
+
+namespace {
+uint32_t u32(const uint16_t* r, int i) { return ((uint32_t)r[i] << 16) | r[i + 1]; }
+}  // namespace
+
+void inverter_parse_version(const uint16_t* r, InverterVersion& out) {
+    out.model = r[1];
+    out.hardware = u32(r, 12);
+    out.dsp = u32(r, 14);
+    out.com = u32(r, 17);
+    out.protocol = r[19];
+}
+
+void inverter_format_version(const InverterVersion& v, char* out, size_t size) {
+    snprintf(out, size, "model %u, HW %08lX, DSP %08lX, COM %08lX, RTU %u",
+             (unsigned)v.model, (unsigned long)v.hardware, (unsigned long)v.dsp,
+             (unsigned long)v.com, (unsigned)v.protocol);
 }

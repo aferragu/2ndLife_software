@@ -96,3 +96,11 @@ bool bms_parse_frame(uint32_t can_id, const uint8_t* d, uint8_t len,
 bool bms_frame_received(const BmsData& bms, BmsFrame frame) {
     return (bms.received_mask & (1u << frame)) != 0;
 }
+
+bool bms_data_fresh(const BmsData& bms, uint32_t now_ms, uint32_t timeout_ms) {
+    for (int f = 0; f < BMS_FRAME_COUNT; f++) {
+        if (!bms_frame_received(bms, (BmsFrame)f)) return false;
+        if (now_ms - bms.rx_ms[f] > timeout_ms) return false;
+    }
+    return true;
+}

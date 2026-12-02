@@ -1,12 +1,14 @@
 // 2ndLife firmware — see docs/firmware.md.
 //
-// Stage 2: reading. The loop of section 2 with the BMS (CAN), the inverter
-// and the gas detector (Modbus agenda, reads only), the DHT and the watchdog.
+// Stage 3: reading and network. The loop of section 2 with the BMS (CAN), the
+// inverter and the gas detector (Modbus agenda, reads only), the DHT, the
+// watchdog and ThingsBoard (telemetry, client and shared attributes, RPC).
 // Nothing is written to the inverter yet. A summary of the state is printed
 // to serial every 10 s.
 
 #include <Arduino.h>
 #include <SPI.h>
+#include <WiFi.h>
 #include <esp_task_wdt.h>
 
 #include "app/modbus_agenda.h"
@@ -17,7 +19,13 @@
 #include "drivers/dht_io.h"
 #include "drivers/display.h"
 #include "drivers/modbus_io.h"
+#include "net/mqtt_client.h"
 #include "pins.h"
+
+// Set by scripts/version.py from git (tag or commit).
+#ifndef FW_VERSION
+#define FW_VERSION "unknown"
+#endif
 
 namespace {
 
@@ -28,6 +36,7 @@ constexpr uint32_t WATCHDOG_TIMEOUT_S = 10;
 
 constexpr uint32_t DHT_PERIOD_MS = 3000;
 constexpr uint32_t REPORT_PERIOD_MS = 10000;
+constexpr uint8_t VERSION_ATTEMPTS = 3;  // inverter version read, then given up
 
 SystemState state;
 ModbusAgenda agenda;
@@ -69,10 +78,10 @@ void report(uint32_t now) {
                   c.ready ? "ready" : "NOT READY", (unsigned long)c.frames,
                   (unsigned long)c.ignored, (unsigned long)c.overflows,
                   (unsigned long)c.requests);
-    Serial.printf("  bms: age %.1f s, addr %u, %.1f V, %.1f A, SOC %.0f %%, "
+    Serial.printf("  bms: frames 0x%02X, age %.1f s, addr %u, %.1f V, %.1f A, SOC %.0f %%, "
                   "cell %.3f-%.3f V, %.1f-%.1f C, status %u, fault 0x%02X, "
                   "alarm 0x%04X, prot 0x%04X, forbid chg %d dis %d\n",
-                  age_s(b.rx_ms[BMS_FRAME_4210], now), b.address, b.voltage_v,
+                  b.received_mask, age_s(b.rx_ms[BMS_FRAME_4210], now), b.address, b.voltage_v,
                   b.current_a, b.soc_pct, b.cell_v_min, b.cell_v_max,
                   b.temp_cell_min_c, b.temp_cell_max_c, (unsigned)b.status, b.fault,
                   b.alarm, b.protection, b.charge_forbidden, b.discharge_forbidden);
@@ -90,6 +99,10 @@ void report(uint32_t now) {
                   gas.health.down ? "DOWN" : "up", (unsigned long)gas.health.ok_total,
                   (unsigned long)gas.health.fail_total, age_s(gas.rx_ms, now),
                   gas.data.concentration, (unsigned)gas.data.status);
+    Serial.printf("  cloud: %s, WiFi %s, connections %lu\n",
+                  state.cloud.connected ? "connected" : "DISCONNECTED",
+                  WiFi.status() == WL_CONNECTED ? "up" : "down",
+                  (unsigned long)state.cloud.connections);
     Serial.printf("  dht: %s, age %.1f s, %.1f C, %.0f %%\n",
                   env.health.down ? "DOWN" : "up", age_s(env.rx_ms, now), env.temp_c,
                   env.humidity_pct);
@@ -103,7 +116,7 @@ void report(uint32_t now) {
 void setup() {
     Serial.begin(115200);
     delay(200);
-    Serial.println("\n[boot] 2ndLife firmware v2 (stage 2: reading)");
+    Serial.printf("\n[boot] 2ndLife firmware %s\n", FW_VERSION);
 
     const size_t loaded = params_load(state.params);
     Serial.printf("[params] %u values loaded from flash, the rest are defaults\n",
@@ -120,6 +133,7 @@ void setup() {
     Serial.printf("[can] MCP2515 %s\n", can_ok ? "ready" : "NOT ANSWERING");
     modbus_init();
     dht_init();
+    net_init(state, FW_VERSION);
 
     start_watchdog();
     Serial.println("[boot] ready");
@@ -133,10 +147,18 @@ void loop() {
 
     // 2. Control: stage 4.
 
-    // 3. Modbus: at most one transaction.
+    // 3. Modbus: at most one transaction, and none in a pass that tries to
+    // connect to ThingsBoard (only one wait per pass).
     agenda_tick(agenda, start, agenda_times(), state.inverter.health.down,
                 state.gas.health.down);
-    run_modbus_task(agenda_next(agenda), state, millis());
+    InverterState& inv = state.inverter;
+    if (inv.version[0] == '\0' && inv.version_attempts < VERSION_ATTEMPTS &&
+        inv.health.ok_total > 0 && !inv.health.down) {
+        agenda_request(agenda, ModbusTask::InvVersion);
+    }
+    if (!net_connect_due(start)) {
+        run_modbus_task(agenda_next(agenda), state, millis());
+    }
 
     // 4. DHT
     if (millis() - last_dht_ms >= DHT_PERIOD_MS) {
@@ -144,7 +166,10 @@ void loop() {
         read_dht(state, last_dht_ms);
     }
 
-    // 5. Network: stage 3. 6. Display: stage 6.
+    // 5. Network
+    net_loop(millis());
+
+    // 6. Display: stage 6.
 
     const uint32_t now = millis();
     if (now - last_report_ms >= REPORT_PERIOD_MS) {

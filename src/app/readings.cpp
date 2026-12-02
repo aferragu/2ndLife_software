@@ -92,6 +92,18 @@ void run_modbus_task(ModbusTask task, SystemState& s, uint32_t now_ms) {
             grid_block_ok = false;
             break;
 
+        case ModbusTask::InvVersion: {
+            uint16_t v[reg::VERSION_COUNT];
+            inv.version_attempts++;
+            if (read_inverter(s, reg::VERSION_START, reg::VERSION_COUNT, v, "version block")) {
+                InverterVersion ver;
+                inverter_parse_version(v, ver);
+                inverter_format_version(ver, inv.version, sizeof(inv.version));
+                Serial.printf("[inverter] %s\n", inv.version);
+            }
+            break;
+        }
+
         case ModbusTask::GasBlock: {
             uint16_t g[gas_reg::BLOCK_COUNT];
             uint8_t error = 0;

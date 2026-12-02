@@ -81,3 +81,8 @@ bool bms_parse_frame(uint32_t can_id, const uint8_t* data, uint8_t len,
 
 // True once the given frame type has been received at least once.
 bool bms_frame_received(const BmsData& bms, BmsFrame frame);
+
+// True if every frame type arrived within the last `timeout_ms`
+// (bms_timeout_ms). This is "dato del BMS válido" in arquitectura.md, 4.2:
+// complete frames, recent, and none missing since boot.
+bool bms_data_fresh(const BmsData& bms, uint32_t now_ms, uint32_t timeout_ms);

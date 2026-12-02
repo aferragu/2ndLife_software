@@ -5,6 +5,7 @@
 // Raw values are the uint16_t words returned by Modbus; signed quantities are
 // reinterpreted as int16_t.
 
+#include <stddef.h>
 #include <stdint.h>
 
 struct InverterStatus {   // register 32
@@ -40,7 +41,22 @@ struct GridMeasurements { // registers 170-179 and 192
     float p_kw = 0;
 };
 
+struct InverterVersion {  // registers 0-21
+    uint16_t model = 0;      // 2 = SP30HBG2 family
+    uint32_t hardware = 0;   // registers 12-13
+    uint32_t dsp = 0;        // registers 14-15
+    uint32_t com = 0;        // registers 17-18
+    uint16_t protocol = 0;   // register 19, RTU protocol version
+};
+
 InverterStatus inverter_parse_status(uint16_t reg32);
+
+// `r` holds reg::VERSION_COUNT registers starting at reg::VERSION_START.
+void inverter_parse_version(const uint16_t* r, InverterVersion& out);
+
+// Text for the inv_fw_version attribute, e.g.
+// "model 2, HW 01020304, DSP 0A0B0C0D, COM 01000000, RTU 288".
+void inverter_format_version(const InverterVersion& v, char* out, size_t size);
 
 // Register 52, bit 13 ("grid normal sign"): 1 = grid present.
 // The protocol's Chinese column says 1 = normal; the English translation says
