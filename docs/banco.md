@@ -126,5 +126,5 @@ Con todo verificado, el firmware (`pio run -e esp32 -t upload -t monitor`) muest
 
 | Fecha | Prueba | Resultado | Notas (valores anotados, problemas) |
 | --- | --- | --- | --- |
-| 2026-12-02 | `hil_dht_relay` | OK | DHT: 28 lecturas seguidas sin fallas, ~20,7 °C y 43 %. Relé: se prende y apaga con `f`; activo en alto (`HIGH` = encendido), como supone el firmware. Pendiente: confirmar que la temperatura sube al calentar el sensor |
+| 2026-12-02 | `hil_dht_relay` | OK | DHT: 28 lecturas seguidas sin fallas, ~20,7 °C y 43 %. Relé: se prende y apaga con `f`; activo en alto (`HIGH` = encendido), como supone el firmware. La temperatura sube al calentar el sensor con la mano |
 | | | | |
