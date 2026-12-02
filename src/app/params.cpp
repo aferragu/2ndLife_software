@@ -29,8 +29,9 @@ const ParamDef DEFS[PARAM_COUNT] = {
     {"cool_on_c",                  "cool_on", 35,       25,       60,        false},
     {"cool_off_c",                 "cool_off", 30,      20,       55,        false},
     // Upper limits at 60 C for now: a value set from ThingsBoard cannot take
-    // the protection above what the cells are likely to stand (55-60 C for
-    // LFP). To be confirmed with Sebastián against the pack datasheet.
+    // the protection above what the cells are likely to stand (EV battery,
+    // probably NMC: around 55-60 C). To be confirmed with Sebastián against
+    // the pack datasheet.
     {"cool_pot_c",                 "cool_pot", 50,      35,       60,        false},
     {"cool_critical_c",            "cool_crit", 60,     40,       60,        false},
 

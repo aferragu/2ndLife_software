@@ -19,8 +19,8 @@ Parámetros que solo usan las reglas; el ESP32 no los ve.
 | Atributo | Default | Uso |
 | --- | --- | --- |
 | `inactivityTimeout` | 60000 (ms) | Tiempo sin actividad para marcar el dispositivo como inactivo (R1). El default de la plataforma es 600 s, demasiado para el modo seguro. Tiene que ser al menos 3 veces `telemetry_period_ms` (telemetria.md, 5.3) |
-| `V1` | 3,20 V | Rampa de carga: tensión de celda donde empieza a bajar la corriente (R5). *A revisar* |
-| `V2` | 3,40 V | Rampa de carga: tensión de celda donde la corriente llega a `I_MIN` (R5). *A revisar* |
+| `V1` | 4,00 V | Rampa de carga: tensión de celda donde empieza a bajar la corriente (R5). *A confirmar con Sebastián* |
+| `V2` | 4,10 V | Rampa de carga: tensión de celda donde la corriente llega a `I_MIN` (R5), por debajo del corte de carga del BMS (4,15 V por celda). *A confirmar con Sebastián* |
 | `I_MAX` | 25 A | Rampa de carga: corriente por debajo de `V1` (R5) |
 | `I_MIN` | 1 A | Rampa de carga: corriente por encima de `V2` (R5) |
 | `charge_current_deadband_a` | 1 A | Cambio mínimo de `charge_current_a` para reenviarlo al ESP32 (R5) |
@@ -93,11 +93,11 @@ Con `V = bms_cell_v_max`:
 
 Es decir: carga a corriente plena hasta que la celda más alta llega a `V1`; entre `V1` y `V2` la corriente baja en línea recta; desde `V2`, un goteo de `I_MIN` hasta que el SOC llega a 100 %.
 
-Ejemplo con los valores por defecto: con la celda más alta en 3,30 V (a mitad de camino entre 3,20 y 3,40), la corriente es 25 × (3,40 − 3,30) / 0,20 = 12,5 A.
+Ejemplo con los valores por defecto: con la celda más alta en 4,05 V (a mitad de camino entre 4,00 y 4,10), la corriente es 25 × (4,10 − 4,05) / 0,10 = 12,5 A.
 
 Solo se reenvía si la diferencia con el último valor enviado supera `charge_current_deadband_a`, para no generar un atributo por cada telemetría. El ESP32 la satura con `bms_max_charge_a` y, sin conexión, mantiene el último valor recibido.
 
-*A revisar:* los Pylontech son LFP, con una meseta de tensión entre 3,2 y 3,35 V para la mayor parte del SOC. Con `V1` en 3,20 V la rampa empezaría con la batería todavía lejos de llena. Conviene fijar `V1` y `V2` con la hoja de datos.
+*A revisar:* `V1` y `V2` dependen de la química de las celdas. La batería es de auto: por los datos del banco (celdas en 3,83–3,86 V con SOC 99 %, cortes del BMS de 373 V y 265 V con unas 90 celdas en serie, es decir 4,15 V y 2,94 V por celda) es probablemente NMC. Los valores por defecto de abajo están pensados para eso y quedan *a confirmar con Sebastián* contra la hoja de datos. Los valores de v1 (3,20 V y 3,40 V) eran para otra química: con estas celdas la rampa habría mandado siempre `I_MIN`.
 
 ### R6 — Estrategia de operación
 
