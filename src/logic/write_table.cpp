@@ -37,7 +37,8 @@ int write_next(const WriteTable& t, uint32_t now_ms, bool control_fresh, bool ch
     uint32_t best_late = 0;
     for (int i = 0; i < t.count; i++) {
         const WriteEntry& e = t.entries[i];
-        if (!e.has_value || (e.group == WriteGroup::Control && !control_fresh)) continue;
+        if (!e.has_value || e.period_ms == 0) continue;
+        if (e.group == WriteGroup::Control && !control_fresh) continue;
         const uint32_t age = now_ms - e.written_ms;
         if (age < e.period_ms) continue;
         const uint32_t late = age - e.period_ms;
@@ -55,4 +56,10 @@ void write_done(WriteTable& t, int index, bool ok, uint32_t now_ms) {
     e.written = true;
     e.written_value = e.value;
     e.written_ms = now_ms;
+}
+
+void write_invalidate(WriteTable& t, WriteGroup group) {
+    for (int i = 0; i < t.count; i++) {
+        if (t.entries[i].group == group) t.entries[i].written = false;
+    }
 }

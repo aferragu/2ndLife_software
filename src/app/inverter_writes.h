@@ -10,10 +10,14 @@
 
 struct SystemState;
 
-// Refresh periods.
-constexpr uint32_t WRITE_CONFIG_PERIOD_MS = 1000;   // as the original EMS: every cycle
-constexpr uint32_t WRITE_MODE_PERIOD_MS = 10000;    // as the original EMS: every 10 s
-constexpr uint32_t WRITE_CONTROL_PERIOD_MS = 5000;  // on change, and at least every 5 s
+// The configuration is written at boot, on change, and all again when the
+// inverter answers after being down (it may have restarted): the inverter
+// keeps it, so it is not refreshed. The original EMS rewrites it every cycle
+// and 329/334/351 every 10 s (ems_original.md, section 8).
+//
+// The control outputs are refreshed even if they do not change: the
+// inverter's own timeouts need them (BMS 10 s, EMS 30 s).
+constexpr uint32_t WRITE_CONTROL_PERIOD_MS = 5000;
 
 // Resolver outputs older than this are not written (firmware.md, section 3).
 constexpr uint32_t WRITE_OUTPUTS_MAX_AGE_MS = 3000;

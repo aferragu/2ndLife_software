@@ -13,24 +13,23 @@ int32_t raw(float value, float scale) { return (int32_t)lroundf(value / scale); 
 
 void inverter_writes_init(WriteTable& t) {
     t = WriteTable();
-    // Configuration: what the original EMS writes every cycle.
-    write_add(t, reg::THREE_PHASE_MODE, WriteGroup::Config, WRITE_CONFIG_PERIOD_MS);
-    write_add(t, reg::PV_SWITCH, WriteGroup::Config, WRITE_CONFIG_PERIOD_MS);
-    write_add(t, reg::LEAKAGE_DETECT, WriteGroup::Config, WRITE_CONFIG_PERIOD_MS);
-    write_add(t, reg::DCDC_SWITCH, WriteGroup::Config, WRITE_CONFIG_PERIOD_MS);
-    write_add(t, reg::FEATURE_FLAGS, WriteGroup::Config, WRITE_CONFIG_PERIOD_MS);
-    // Mode: what the original EMS writes every 10 s, plus the settings it
-    // does not write and the firmware must (timeouts, dispatch mode, and the
-    // automatic switch to island, which stays in the inverter if v1 left it
-    // disabled).
-    write_add(t, reg::BMS_MASTER_SLAVE, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
-    write_add(t, reg::BMS_POWER_SCHEDULING, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
-    write_add(t, reg::OFFGRID_POWER_REG, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
-    write_add(t, reg::GRID_DISPATCH_MODE, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
-    write_add(t, reg::AUTO_OFFGRID_DISABLE, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
-    write_add(t, reg::BMS_TIMEOUT, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
-    write_add(t, reg::EMS_TIMEOUT, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
-    write_add(t, reg::EMS_TIMEOUT_ACTION, WriteGroup::Mode, WRITE_MODE_PERIOD_MS);
+    // Configuration: what the original EMS writes every cycle...
+    write_add(t, reg::THREE_PHASE_MODE, WriteGroup::Config, 0);
+    write_add(t, reg::PV_SWITCH, WriteGroup::Config, 0);
+    write_add(t, reg::LEAKAGE_DETECT, WriteGroup::Config, 0);
+    write_add(t, reg::DCDC_SWITCH, WriteGroup::Config, 0);
+    write_add(t, reg::FEATURE_FLAGS, WriteGroup::Config, 0);
+    // ...what it writes every 10 s, and the settings it does not write and
+    // the firmware must (timeouts, dispatch mode, and the automatic switch
+    // to island, which stays in the inverter if v1 left it disabled).
+    write_add(t, reg::BMS_MASTER_SLAVE, WriteGroup::Config, 0);
+    write_add(t, reg::BMS_POWER_SCHEDULING, WriteGroup::Config, 0);
+    write_add(t, reg::OFFGRID_POWER_REG, WriteGroup::Config, 0);
+    write_add(t, reg::GRID_DISPATCH_MODE, WriteGroup::Config, 0);
+    write_add(t, reg::AUTO_OFFGRID_DISABLE, WriteGroup::Config, 0);
+    write_add(t, reg::BMS_TIMEOUT, WriteGroup::Config, 0);
+    write_add(t, reg::EMS_TIMEOUT, WriteGroup::Config, 0);
+    write_add(t, reg::EMS_TIMEOUT_ACTION, WriteGroup::Config, 0);
     // Battery block. The original EMS writes only 6003, 6005 and 6006; the
     // rest of the block (6000-6010) is written too, as a test of a more
     // complete hand-over: if the inverter misbehaves, these go first

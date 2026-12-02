@@ -58,19 +58,20 @@ Las transacciones con el inversor y con la alarma de gas no se hacen todas junta
 3. Refresco de las escrituras que no cambiaron, cada una con su período.
 4. Cada `telemetry_period_ms`: lecturas de mediciones (bloques AC, DC, red) y, una vez, la versión.
 
-Las escrituras están en una tabla (`app/inverter_writes`, `logic/write_table`), en tres grupos, con los períodos de refresco del EMS original (ems_original.md) donde los hay:
+Las escrituras están en una tabla (`app/inverter_writes`, `logic/write_table`), en dos grupos:
 
-| Grupo | Registros | Refresco |
+| Grupo | Registros | Cuándo se escriben |
 | --- | --- | --- |
-| Configuración | 341, 652, 795, 656, 873 | Cada 1 s, como el EMS original |
-| Modo | 329 = 1, 334 = 1, 351 = 2, 758, 655 = 0, 324, 331, 339 | Cada 10 s, como el EMS original para los tres primeros; el resto no lo escribe el EMS original y se agrega acá |
-| Control (resolvedor) | Bloque de batería (6000 a 6010), 763, 764, 353, encendido (650 o 651) | Al cambiar, y al menos cada 5 s |
+| Configuración | 341, 652, 795, 656, 873; 329 = 1, 334 = 1, 351 = 2; 758, 655 = 0, 324, 331, 339 | Al arrancar, cuando cambia un valor, y toda de nuevo cuando el inversor vuelve a responder después de estar caído (pudo haberse reiniciado). No se refresca: el inversor la guarda |
+| Control (resolvedor) | Bloque de batería (6000 a 6010), 763, 764, 353, encendido (650 o 651) | Al cambiar, y al menos cada 5 s: los timeouts propios del inversor (BMS 10 s, EMS 30 s) necesitan escrituras periódicas aunque los valores no cambien |
+
+El EMS original reescribe la configuración en cada ciclo y 329, 334 y 351 cada 10 s; acá se escribe una vez, que es más prolijo (diferencia anotada en ems_original.md, sección 8). De la configuración, el EMS original no escribe 758, 655 ni los timeouts; se agregan acá.
 
 El orden de la tabla es también la secuencia de arranque, como en el EMS original: configuración, modo, bloque de batería, límites, setpoint y **el encendido al final**, para que el inversor no arranque sin conocer sus límites. El bloque de batería se escribe desde el primer dato válido del BMS.
 
 `655 = 0` deja activo el pase automático a isla del inversor: cuando no ve red, pasa a isla solo. v1 lo desactivaba (655 = 1) y mandaba el pase con 653 y 654 después de que ThingsBoard confirmara que había bajado la potencia del cargador; se descartó, porque el inversor no puede seguir conectado a una red que no está. Como el inversor guarda el valor, el firmware lo escribe siempre.
 
-El inversor solo acepta escrituras de a un registro (función 0x06), así que no se pueden agrupar. Con estos períodos son unas 9 escrituras y 2 lecturas por segundo; a unos 60 ms por transacción, entran en el ciclo de 1 s (*a medir en el banco*). El refresco cada 5 s mantiene el bloque de batería dentro del timeout de BMS del inversor (10 s).
+El inversor solo acepta escrituras de a un registro (función 0x06), así que no se pueden agrupar. En régimen son unas 3 escrituras (el refresco del grupo de control) y 2 lecturas por segundo; a unos 60 ms por transacción, entran en el ciclo de 1 s (*a medir en el banco*). El refresco cada 5 s mantiene el bloque de batería dentro del timeout de BMS del inversor (10 s).
 
 **Alarma de gas** (cada 3 s): una lectura.
 
@@ -259,7 +260,8 @@ Cada etapa es un PR que se puede probar por sí mismo.
 - [ ] El inversor respeta el límite de carga del registro 764.
 - [ ] Con 655 = 0, el inversor pasa a isla solo al cortar la red, y vuelve solo.
 - [ ] En isla, si el cargador no baja la potencia a tiempo: cuánto cae la tensión (prueba de campo).
-- [ ] Las escrituras de cada segundo (unas 9) más las lecturas entran en el ciclo.
+- [ ] Las escrituras de cada segundo (unas 3) más las lecturas entran en el ciclo, y la secuencia de arranque (28 escrituras) se completa en pocos segundos.
+- [ ] El inversor conserva la configuración sin reescribirla. Si la pierde, volver a reescribirla periódicamente como el EMS original.
 - [ ] El inversor acepta el bloque de batería completo (6000 a 6010). Si se comporta raro, volver a escribir solo 6003, 6005 y 6006, como el EMS original. En particular, el signo de 6001 (se manda positivo = carga).
 - [ ] El inversor acepta los valores escritos en 6005 y 6006.
 - [ ] Sentido del bit 13 del registro 52 (cortando la red).

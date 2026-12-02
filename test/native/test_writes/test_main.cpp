@@ -76,7 +76,7 @@ int write_all(uint16_t* order, int max) {
 
 void test_every_register_fits_in_the_table() {
     healthy();
-    // 5 configuration + 8 mode + 11 battery block + 763, 764, 353, power.
+    // 13 configuration + 11 battery block + 763, 764, 353, power.
     TEST_ASSERT_EQUAL(28, t.count);
     TEST_ASSERT_TRUE(index_of(reg::POWER_ON) >= 0);
 }
@@ -126,7 +126,7 @@ void test_only_changes_then_refresh_by_period() {
     write_all(order, WRITE_TABLE_MAX);
     TEST_ASSERT_EQUAL(-1, write_next(t, now, true, true));  // nothing changed
 
-    // A new setpoint is written at once, before any refresh.
+    // A new setpoint is written at once.
     s.params.values[(size_t)ParamId::LimitPower] = 40;
     control_tick(s, now + 500);
     inverter_writes_update(t, s);
@@ -134,28 +134,41 @@ void test_only_changes_then_refresh_by_period() {
     TEST_ASSERT_EQUAL(index_of(reg::GRID_POWER_SETPOINT), sp);
     write_done(t, sp, true, now + 500);
 
-    // After 1 s, the configuration group is due for refresh; the control
-    // group (5 s) is not.
-    const int w = write_next(t, now + 1000, true, false);
+    // Nothing else until the control refresh, 5 s after the start-up writes.
+    TEST_ASSERT_EQUAL(-1, write_next(t, now + 4999, true, false));
+    const int w = write_next(t, now + 5000, true, false);
     TEST_ASSERT_TRUE(w >= 0);
-    TEST_ASSERT_EQUAL((int)WriteGroup::Config, (int)t.entries[w].group);
+    TEST_ASSERT_EQUAL((int)WriteGroup::Control, (int)t.entries[w].group);
 }
 
-void test_every_register_refreshed_in_its_period() {
+void test_configuration_not_refreshed_but_rewritten_on_request() {
     healthy();
     uint16_t order[WRITE_TABLE_MAX];
     write_all(order, WRITE_TABLE_MAX);
-    // Simulate 30 s with up to 10 writes per second; count control refreshes.
-    int power_writes = 0, config_writes = 0;
+    int config_writes = 0, power_writes = 0;
     for (uint32_t ms = 100; ms <= 30000; ms += 100) {
         const int w = write_next(t, now + ms, true, false);
         if (w < 0) continue;
+        if (t.entries[w].group == WriteGroup::Config) config_writes++;
         if (t.entries[w].reg == reg::POWER_ON) power_writes++;
-        if (t.entries[w].reg == reg::THREE_PHASE_MODE) config_writes++;
         write_done(t, w, true, now + ms);
     }
-    TEST_ASSERT_TRUE(power_writes >= 5 && power_writes <= 7);     // every ~5 s
-    TEST_ASSERT_TRUE(config_writes >= 25 && config_writes <= 31); // every ~1 s
+    TEST_ASSERT_EQUAL(0, config_writes);
+    TEST_ASSERT_TRUE(power_writes >= 5 && power_writes <= 7);  // every ~5 s
+
+    // The inverter answers again after being down: all the configuration,
+    // in table order, before anything else.
+    write_invalidate(t, WriteGroup::Config);
+    const int first = write_next(t, now + 30000, true, false);
+    TEST_ASSERT_EQUAL(reg::THREE_PHASE_MODE, t.entries[first].reg);
+    int n = 0;
+    for (int w = write_next(t, now + 30000, true, true); w >= 0;
+         w = write_next(t, now + 30000, true, true)) {
+        TEST_ASSERT_EQUAL((int)WriteGroup::Config, (int)t.entries[w].group);
+        write_done(t, w, true, now + 30000);
+        n++;
+    }
+    TEST_ASSERT_EQUAL(13, n);
 }
 
 void test_shutdown_writes_651() {
@@ -225,7 +238,7 @@ int main(int, char**) {
     RUN_TEST(test_values_from_outputs_and_parameters);
     RUN_TEST(test_startup_sequence_ends_with_power_on);
     RUN_TEST(test_only_changes_then_refresh_by_period);
-    RUN_TEST(test_every_register_refreshed_in_its_period);
+    RUN_TEST(test_configuration_not_refreshed_but_rewritten_on_request);
     RUN_TEST(test_shutdown_writes_651);
     RUN_TEST(test_negative_setpoint_on_the_wire);
     RUN_TEST(test_stale_outputs_not_written);

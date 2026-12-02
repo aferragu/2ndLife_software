@@ -162,6 +162,10 @@ bool is_priority_read(ModbusTask t) {
 
 void run_modbus_pass(SystemState& s, ModbusAgenda& agenda, WriteTable& writes,
                      bool writes_enabled, uint32_t now_ms) {
+    // Back from down: it may have restarted, so the configuration goes again.
+    if (s.inverter.was_down && !s.inverter.health.down) write_invalidate(writes, WriteGroup::Config);
+    s.inverter.was_down = s.inverter.health.down;
+
     const bool can_write = writes_enabled && !s.inverter.health.down;
     const bool fresh = inverter_outputs_fresh(s, now_ms);
 

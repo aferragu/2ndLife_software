@@ -124,7 +124,7 @@ En los tests 4 a 7 el log muestra 353 = 0, no el valor de la planilla; los resul
 ## 7. Impacto en el diseño
 
 - Los valores por defecto de la configuración del inversor (`inv_cfg_*`) replican la sección 2.1.
-- La configuración se reescribe con los períodos del EMS original: cada 1 s los registros de 2.1 que no son de control (341, 652, 795, 656, 873) y cada 10 s los de 2.2 (329, 334, 351) (firmware.md, sección 3).
+- La configuración (los registros de 2.1 que no son de control, y los de 2.2) se escribe una vez y no se refresca; ver la sección 8.
 - 6007 y 6008 se escriben siempre en el pasamanos con valores fijos de referencia del pack (`bat_max_charge_kw`, `bat_max_discharge_kw`, 50 kW por defecto, *a confirmar con Sebastián*). El control se hace por corriente; estos límites son un respaldo. En la prueba de banco quedó un valor remanente de 10 kW porque el firmware v1 no los escribía.
 - 329 y 334 ya los escribía el firmware v1; 351 = 2 se agrega a la configuración fija.
 
@@ -134,11 +134,13 @@ Lo que el firmware hace distinto de lo que muestran las capturas. Si algo falla 
 
 | Qué | EMS original | Firmware v2 | Por qué |
 | --- | --- | --- | --- |
+| Configuración (341, 652, 795, 656, 873) | En cada ciclo | Al arrancar, al cambiar, y toda de nuevo cuando el inversor vuelve a responder después de estar caído | El inversor la guarda: reescribirla no hace falta. Si la pierde, volver al refresco periódico |
+| 329, 334, 351 | Cada 10 s | Igual que el resto de la configuración | Ídem |
 | Encendido (650) | `650 = 1` en cada ciclo | 650 o 651 al cambiar, y refresco cada 5 s | Menos escrituras; el apagado por protección necesita 651 |
 | Control (763, 764, 353, 6003, 6005, 6006) | En cada ciclo | Al cambiar, y refresco cada 5 s | Menos escrituras por segundo |
 | Bloque de batería | Solo 6003, 6005 y 6006 | Completo, de 6000 a 6010 (tensión, corriente, temperatura, SOC, SOH, corrientes y potencias máximas, cortes) | Prueba de un pasamanos más completo; si el inversor se comporta raro, se vuelve a los tres registros del EMS original. El signo de 6001 (positivo = carga) está sin verificar |
 | 6007 y 6008 | No los escribe | Siempre, con `bat_max_charge_kw` y `bat_max_discharge_kw` | En el banco quedó un remanente de 10 kW (sección 7) |
 | 655 (pase automático a isla) | No lo escribe | Siempre 0 (automático) | v1 lo dejó en 1 en el banco, y el inversor guarda el valor |
-| 324, 331, 339 (timeouts de BMS y EMS) | No los escribe | Cada 10 s | Protección si el ESP32 deja de escribir (estados.md, 4.3) |
-| 758 (modo de despacho) | No lo escribe | Cada 10 s, `inv_cfg_grid_sched_mode` | Lo configuraba v1 |
+| 324, 331, 339 (timeouts de BMS y EMS) | No los escribe | Como el resto de la configuración | Protección si el ESP32 deja de escribir (estados.md, 4.3) |
+| 758 (modo de despacho) | No lo escribe | Como el resto de la configuración, `inv_cfg_grid_sched_mode` | Lo configuraba v1 |
 

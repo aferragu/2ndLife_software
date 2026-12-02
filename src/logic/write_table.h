@@ -4,23 +4,23 @@
 // host.
 //
 // Each register has a desired value, set every control cycle, and the value
-// last written. A register is written when its value changed, and refreshed
-// with its own period otherwise. Changed registers go first, in table order:
-// at boot everything is "changed", so the table order is also the start-up
-// sequence (configuration first, power-on last, as the original EMS does).
+// last written. A register is written when its value changed and, if it has
+// a refresh period, again when the period expires. Changed registers go
+// first, in table order: at boot everything is "changed", so the table order
+// is also the start-up sequence (configuration first, power-on last, as the
+// original EMS does).
 
 #include <stdint.h>
 
 enum class WriteGroup : uint8_t {
-    Config,   // written by the original EMS every cycle
-    Mode,     // every 10 s in the original EMS (329, 334, 351) and our extra settings
-    Control,  // resolver outputs: written on change, refreshed every 5 s
+    Config,   // settings: written on change, and all again when asked
+    Control,  // resolver outputs: written on change, and refreshed
 };
 
 struct WriteEntry {
     uint16_t reg = 0;
     WriteGroup group = WriteGroup::Config;
-    uint32_t period_ms = 0;
+    uint32_t period_ms = 0;      // refresh period; 0: written only on change
     bool has_value = false;      // false: nothing to write yet
     uint16_t value = 0;          // desired raw value
     bool written = false;        // `written_value` holds what the inverter has
@@ -49,5 +49,9 @@ int write_next(const WriteTable& t, uint32_t now_ms, bool control_fresh, bool ch
 
 // Records the result of a write.
 void write_done(WriteTable& t, int index, bool ok, uint32_t now_ms);
+
+// Forgets what was written in a group, so that all of it is written again
+// (the configuration, when the inverter answers again after being down).
+void write_invalidate(WriteTable& t, WriteGroup group);
 
 bool write_changed(const WriteEntry& e);
