@@ -12,8 +12,8 @@
 // sys_fw_version; `s` must outlive the client.
 void net_init(SystemState& s, const char* fw_version);
 
-// True if net_loop() will try to resolve the server address or to connect in
-// this pass. Either can take a few seconds, so the loop
+// True if net_loop() will try to connect in this pass. The attempt can take
+// up to about 4 s (the name lookup never blocks), so the loop
 // skips the Modbus transaction of the same pass: the waits never add up
 // (firmware.md, section 2).
 bool net_connect_due(uint32_t now_ms);

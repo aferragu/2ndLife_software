@@ -14,6 +14,7 @@
 #include "credentials.h"
 #include "logic/attribute_table.h"
 #include "logic/telemetry_map.h"
+#include "net/dns_async.h"
 
 namespace {
 
@@ -33,8 +34,11 @@ constexpr uint32_t TCP_TIMEOUT_S = 2;
 constexpr uint16_t MQTT_SOCKET_TIMEOUT_S = 2;
 constexpr uint16_t MQTT_BUFFER_SIZE = 2048;  // the attribute response is ~1 KB
 
-constexpr uint32_t RETRY_FIRST_MS = 5000;   // then 10, 20, 40, 60, 60, ... s
-constexpr uint32_t RETRY_MAX_MS = 60000;
+// Each attempt resolves the server name again (without blocking) and
+// connects to the fresh address.
+constexpr uint32_t RETRY_FIRST_MS = 5000;   // then 10, 20, 30, 30, ... s
+constexpr uint32_t RETRY_MAX_MS = 30000;
+constexpr uint32_t DNS_TIMEOUT_MS = 5000;
 constexpr uint32_t ATTRIBUTES_CHECK_MS = 1000;
 
 // Optional telemetry keys (telemetria.md, section 3): build with
@@ -62,31 +66,6 @@ bool was_connected = false;
 // Outgoing payloads. A single buffer: there is one loop and the publishing
 // functions never run nested.
 char payload[MQTT_BUFFER_SIZE];
-
-// --- Server address -----------------------------------------------------------
-// Resolved once with the standard WiFi.hostByName() and kept, in its own
-// pass; repeated only after many failed connections, in case the server
-// address changed. If the DNS server does not answer, hostByName() waits up to
-// 15 s and the watchdog (10 s) restarts the ESP32: accepted, as unlikely.
-
-constexpr uint8_t FAILURES_BEFORE_RESOLVING_AGAIN = 10;
-
-IPAddress server_ip;  // 0.0.0.0: not resolved
-uint8_t failed_connections = 0;
-
-bool resolved() { return (uint32_t)server_ip != 0; }
-
-void resolve_server() {
-    IPAddress ip;
-    if (WiFi.hostByName(TB_HOST, ip) == 1 && (uint32_t)ip != 0) {
-        server_ip = ip;
-        Serial.printf("[mqtt] %s is %s\n", TB_HOST, server_ip.toString().c_str());
-        return;
-    }
-    Serial.printf("[mqtt] could not resolve %s, next try in %lu s\n", TB_HOST,
-                  (unsigned long)(retry_delay_ms / 1000));
-    retry_delay_ms = retry_delay_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : retry_delay_ms * 2;
-}
 
 // --- Publishing -------------------------------------------------------------
 
@@ -260,29 +239,27 @@ void on_connected(uint32_t now) {
     last_telemetry_ms = now;
 }
 
-// One blocking step per call: resolve the address or connect.
-void try_connect(uint32_t now) {
-    attempted = true;
-    last_attempt_ms = now;
-    if (!resolved()) {
-        resolve_server();
-        return;
-    }
+void schedule_retry(const char* why) {
+    Serial.printf("[mqtt] %s, next try in %lu s\n", why, (unsigned long)(retry_delay_ms / 1000));
+    retry_delay_ms = retry_delay_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : retry_delay_ms * 2;
+}
+
+// Connects to the address just resolved. Blocks up to about 4 s.
+void connect_to(uint32_t ip) {
     char client_id[32];
     snprintf(client_id, sizeof(client_id), "2ndlife-%012llx", ESP.getEfuseMac());
-    mqtt.setServer(server_ip, TB_PORT);
+    mqtt.setServer(IPAddress(ip), TB_PORT);
     if (mqtt.connect(client_id, TB_ACCESS_TOKEN, nullptr)) {
-        failed_connections = 0;
         on_connected(millis());
         return;
     }
-    Serial.printf("[mqtt] connection failed (state %d), next try in %lu s\n", mqtt.state(),
-                  (unsigned long)(retry_delay_ms / 1000));
-    retry_delay_ms = retry_delay_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : retry_delay_ms * 2;
-    if (++failed_connections >= FAILURES_BEFORE_RESOLVING_AGAIN) {
-        failed_connections = 0;
-        server_ip = IPAddress((uint32_t)0);
-    }
+    char why[48];
+    snprintf(why, sizeof(why), "connection failed (state %d)", mqtt.state());
+    schedule_retry(why);
+}
+
+bool attempt_due(uint32_t now) {
+    return !attempted || now - last_attempt_ms >= retry_delay_ms;
 }
 
 }  // namespace
@@ -301,9 +278,10 @@ void net_init(SystemState& s, const char* version) {
     mqtt.setCallback(on_message);
 }
 
-bool net_connect_due(uint32_t now_ms) {
-    if (mqtt.connected() || WiFi.status() != WL_CONNECTED) return false;
-    return !attempted || now_ms - last_attempt_ms >= retry_delay_ms;
+bool net_connect_due(uint32_t) {
+    // The name is already resolved: the next net_loop() connects.
+    return !mqtt.connected() && WiFi.status() == WL_CONNECTED &&
+           dns_async_lookup().state == DnsState::Done;
 }
 
 void net_loop(uint32_t now_ms) {
@@ -322,7 +300,32 @@ void net_loop(uint32_t now_ms) {
     s.cloud.connected = connected;
 
     if (!connected) {
-        if (net_connect_due(now_ms)) try_connect(now_ms);
+        if (WiFi.status() != WL_CONNECTED) {
+            dns_async_reset();
+            return;
+        }
+        // One step per pass: start the lookup, wait for it, then connect.
+        switch (dns_async_poll(now_ms, DNS_TIMEOUT_MS)) {
+            case DnsState::Idle:
+                if (attempt_due(now_ms)) {
+                    attempted = true;
+                    last_attempt_ms = now_ms;
+                    dns_async_start(TB_HOST, now_ms);
+                }
+                break;
+            case DnsState::InProgress:
+                break;
+            case DnsState::Done: {
+                const uint32_t ip = dns_async_lookup().ip;
+                dns_async_reset();
+                connect_to(ip);
+                break;
+            }
+            case DnsState::Failed:
+                dns_async_reset();
+                schedule_retry("could not resolve the server name");
+                break;
+        }
         return;
     }
 

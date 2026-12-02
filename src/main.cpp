@@ -29,11 +29,10 @@
 
 namespace {
 
-// A pass longer than this restarts the ESP32. Normal passes take at most
-// about 4 s. Resolving the ThingsBoard address can wait up to 15 s if the DNS
-// server does not answer (net/mqtt_client): then the ESP32 restarts, which is
-// accepted. Watchdog plus restart stay below the inverter EMS timeout (30 s),
-// so a restart does not stop the inverter.
+// A pass longer than this restarts the ESP32. The longest normal pass is
+// about 4 s (a connection attempt to ThingsBoard, or a Modbus timeout).
+// Watchdog plus restart stay below the inverter EMS timeout (30 s), so a
+// restart does not stop the inverter.
 constexpr uint32_t WATCHDOG_TIMEOUT_S = 10;
 
 constexpr uint32_t DHT_PERIOD_MS = 3000;

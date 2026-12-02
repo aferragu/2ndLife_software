@@ -7,6 +7,7 @@
 #include "app/client_attributes.h"
 #include "app/shared_attributes.h"
 #include "logic/attribute_table.h"
+#include "logic/dns_lookup.h"
 #include "logic/inverter_parser.h"
 #include "logic/telemetry_map.h"
 
@@ -177,6 +178,45 @@ void test_shared_attributes_none_rejected() {
     TEST_ASSERT_EQUAL_STRING("", rejected);
 }
 
+// --- DNS lookup -------------------------------------------------------------------
+
+void test_dns_answer_accepted() {
+    DnsLookup d;
+    const uint32_t seq = dns_lookup_begin(d, 1000);
+    TEST_ASSERT_EQUAL((int)DnsState::InProgress, (int)d.state);
+    dns_lookup_answer(d, seq, 0x0A000001);
+    TEST_ASSERT_EQUAL((int)DnsState::Done, (int)d.state);
+    TEST_ASSERT_EQUAL_HEX32(0x0A000001, d.ip);
+}
+
+void test_dns_failure_and_timeout() {
+    DnsLookup d;
+    uint32_t seq = dns_lookup_begin(d, 1000);
+    dns_lookup_answer(d, seq, 0);  // name not resolved
+    TEST_ASSERT_EQUAL((int)DnsState::Failed, (int)d.state);
+
+    dns_lookup_reset(d);
+    dns_lookup_begin(d, 2000);
+    dns_lookup_tick(d, 6999, 5000);
+    TEST_ASSERT_EQUAL((int)DnsState::InProgress, (int)d.state);
+    dns_lookup_tick(d, 7000, 5000);  // no answer in 5 s
+    TEST_ASSERT_EQUAL((int)DnsState::Failed, (int)d.state);
+}
+
+void test_dns_late_answer_ignored() {
+    DnsLookup d;
+    const uint32_t old_seq = dns_lookup_begin(d, 1000);
+    dns_lookup_tick(d, 6000, 5000);  // given up
+    dns_lookup_reset(d);
+    const uint32_t seq = dns_lookup_begin(d, 7000);
+    dns_lookup_answer(d, old_seq, 0x0A000001);  // answer to the abandoned lookup
+    TEST_ASSERT_EQUAL((int)DnsState::InProgress, (int)d.state);
+    dns_lookup_answer(d, seq, 0x0A000002);
+    TEST_ASSERT_EQUAL_HEX32(0x0A000002, d.ip);
+    dns_lookup_answer(d, seq, 0x0A000003);  // a second answer changes nothing
+    TEST_ASSERT_EQUAL_HEX32(0x0A000002, d.ip);
+}
+
 // --- Inverter version -------------------------------------------------------------
 
 void test_inverter_version() {
@@ -204,6 +244,9 @@ int main(int, char**) {
     RUN_TEST(test_shared_attributes_rejected_are_reported);
     RUN_TEST(test_shared_attributes_rejected_text_truncated);
     RUN_TEST(test_shared_attributes_none_rejected);
+    RUN_TEST(test_dns_answer_accepted);
+    RUN_TEST(test_dns_failure_and_timeout);
+    RUN_TEST(test_dns_late_answer_ignored);
     RUN_TEST(test_inverter_version);
     return UNITY_END();
 }
