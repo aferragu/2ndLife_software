@@ -155,9 +155,26 @@ El valor llega a EveMove por dos caminos, armados en noviembre en un dispositivo
 - **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. La URL, el identificador del cargador y el token son atributos de servidor del dispositivo (`evemove_api_url`, `evemove_charge_box_id`, `evemove_charge_box_token`, sección 2.1), no van escritos en la regla: un nodo *Originator attributes* los trae a los metadatos del mensaje, y el nodo REST los toma de ahí (el campo de URL acepta `${clave}` para metadatos y `$[clave]` para datos del mensaje). EveMove no tiene acceso a este dispositivo, así que no los ve.
 - **Dispositivo proxy** `EVEmove_PowerLimit_Public`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
 
-**Disparo.** Cada vez que R3 cambia `evse_limit_kw`, ThingsBoard manda a la cadena del dispositivo un mensaje de atributos actualizados (*Attributes Updated*, ámbito de servidor) con ese valor. La rama de R4 sale de esa salida del *Message Type Switch* y filtra los mensajes que traen `evse_limit_kw`; el valor se pasa como `maxPowerKw`. Hay que conectar los dos caminos a esa rama, en lugar del atributo de prueba que usan hoy.
+**Nodos.** Salen de la salida *Attributes Updated* del *Message Type Switch* de la cadena `2ndLife EMS`. Por ahí entra el aviso de R3: cada vez que cambia `evse_limit_kw`, ThingsBoard manda a la cadena un mensaje de atributos actualizados con el valor nuevo, y en los metadatos el ámbito (`scope`) en que se guardó.
 
-**Debug del nodo REST.** Con el debug activado, ThingsBoard guarda en los eventos del nodo los metadatos del mensaje, token incluido. Sirve para probar, pero en producción hay que apagarlo.
+1. **Filtro** (script): `return msg.evse_limit_kw != null && metadata.scope == "SERVER_SCOPE";`. No hace falta preguntar qué dispositivo es: a esta cadena solo llegan mensajes de dispositivos con el perfil `2ndLife EMS`. De acá salen las dos ramas.
+
+Rama de la API:
+
+2. **Originator attributes**: trae a los metadatos los atributos de servidor `evemove_api_url`, `evemove_charge_box_id` y `evemove_charge_box_token`. ThingsBoard les agrega un prefijo según el ámbito (`ss_` para los de servidor); el nombre exacto se ve en el debug del nodo.
+3. **Script** (transformación): arma el cuerpo `{"chargeBoxId": metadata.ss_evemove_charge_box_id, "timestamp": <hora en ISO-8601>, "maxPowerKw": msg.evse_limit_kw}`.
+4. **REST API Call**: POST a `${ss_evemove_api_url}` con el encabezado `Authorization: Bearer ${ss_evemove_charge_box_token}`. El token va en el encabezado, tomado de los metadatos, y nunca entra en el cuerpo del mensaje.
+5. **Resultado**: la salida *Success* va a un log y a *Clear alarm* `Envío a EveMove fallido`; la salida *Failure*, a un log y a *Create alarm* del mismo tipo (mayor). Como el POST sale solo cuando el límite cambia, un envío fallido no se reintenta hasta el próximo cambio: la alarma hace que se vea. Mientras tanto, EveMove puede leer el valor correcto del proxy.
+
+Rama del proxy, desde el filtro del paso 1, para que nunca le lleguen las credenciales:
+
+6. **Script**: `{"maxPowerKw": msg.evse_limit_kw}`, con tipo de mensaje `POST_ATTRIBUTES_REQUEST`.
+7. **Change Originator**: entidad relacionada por la relación `PowerLimitProxy`, dirección *From*.
+8. **Save attributes**, ámbito compartido.
+
+Con R4 andando en `2ndLife EMS`, la cadena `EMS - Oferta de potencia` y su llamada desde la Root se borran.
+
+**Debug.** Con el debug activado, ThingsBoard guarda los metadatos del mensaje en los eventos de los nodos, y entre ellos el token. Sirve para probar, pero en producción hay que apagarlo.
 
 **Si EveMove no puede leer el valor** (ThingsBoard caído o sin respuesta), el cargador pasa a modo seguro: `safe_ongrid_kw`, hoy 35 kW, por debajo de `grid_import_kw` (40 kW). Es lo simétrico de R1, que cubre la caída del ESP32 pero no la de ThingsBoard. Ese valor no cubre la isla, que pide 25 kW (`safe_offgrid_kw`): EveMove no sabe si estamos en isla, y si se cae ThingsBoard tampoco puede enterarse. En ese caso acota el daño el límite local de descarga del ESP32 en isla, como en R1.
 
@@ -198,13 +215,14 @@ Solo se reenvía si la diferencia con el último valor enviado llega a `charge_c
 
 Se crean cuando la condición aparece y se limpian solas cuando desaparece.
 
-Salvo `ESP32 inactivo`, que sale de un evento y está en la cadena de reglas (R1), se cargan con `thingsboard/tb_set_alarms.sh` (sección 2.3) como **reglas de alarma** de ThingsBoard 4.3 (*Alarms → Alarm rules*), asignadas al perfil del dispositivo: cada una tiene una condición de creación y una de limpieza sobre atributos o telemetría, y no lleva código. El tipo de la alarma es el nombre de la regla. No dependen del nodo *Device profile* de la cadena: se evalúan cuando se guardan los datos. Las reglas de alarma viejas del perfil (*Old* en la interfaz) no se usan.
+Salvo `ESP32 inactivo` y `Envío a EveMove fallido`, que salen de eventos y están en la cadena de reglas (R1 y R4), se cargan con `thingsboard/tb_set_alarms.sh` (sección 2.3) como **reglas de alarma** de ThingsBoard 4.3 (*Alarms → Alarm rules*), asignadas al perfil del dispositivo: cada una tiene una condición de creación y una de limpieza sobre atributos o telemetría, y no lleva código. El tipo de la alarma es el nombre de la regla. No dependen del nodo *Device profile* de la cadena: se evalúan cuando se guardan los datos. Las reglas de alarma viejas del perfil (*Old* en la interfaz) no se usan.
 
 Las alarmas que dependen de una key u otra van separadas, para que se vea cuál disparó. El sistema nuevo permite combinar keys distintas con O, así que se podrían unir si se prefiere.
 
 | Alarma | Key (tipo) | Crea | Limpia | Severidad |
 | --- | --- | --- | --- | --- |
 | ESP32 inactivo | Evento de inactividad (R1, cadena de reglas) | Inactividad | Actividad | Crítica |
+| Envío a EveMove fallido | Resultado del POST (R4, cadena de reglas) | Falla | Éxito | Mayor |
 | Gas | `prot_gas` (atributo) | `= true` | `= false` | Crítica |
 | Temperatura crítica | `prot_temp_critical` (atributo) | `= true` | `= false` | Crítica |
 | SOC bajo en isla | `prot_soc_min_offgrid` (atributo) | `= true` | `= false` | Mayor |
