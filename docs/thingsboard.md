@@ -36,7 +36,7 @@ Los que lista [telemetria.md](telemetria.md), sección 5, con los valores acorda
 
 ### 2.3 Scripts de carga y limpieza
 
-En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard con el JWT del usuario: se copia desde el perfil (*Copy JWT token*), y si no está en la variable `TB_JWT` el script lo pide sin mostrarlo. Vence en unas horas. El ID de cada device se copia desde sus detalles (*Copy device Id*). La URL por defecto es `https://thingsboard.cloud`; se cambia con `TB_URL`. Necesitan `bash`, `curl` y `python3`.
+En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard con el JWT del usuario: se copia desde el perfil (*Copy JWT token*), y si no está en la variable `TB_JWT` el script lo pide sin mostrarlo. ThingsBoard lo copia con el prefijo `Bearer `; el script lo saca. Vence en unas horas, y si está vencido el script lo avisa con la hora. El ID de cada device se copia desde sus detalles (*Copy device Id*). La URL por defecto es `https://thingsboard.cloud`; se cambia con `TB_URL`. Necesitan `bash`, `curl` y `python3`.
 
 - **`tb_init_device.sh DEVICE_ID [PROXY_ID]`** carga la configuración del device:
   - los atributos compartidos de telemetria.md §5, leídos de la tabla del firmware (`src/app/params.cpp`), así que las keys son siempre las que espera el ESP32; todos con su default, salvo `grid_import_kw`, que va en su valor de operación (40 kW);
