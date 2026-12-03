@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Loads the calculated fields of docs/thingsboard.md (R5, the charge current
-# ramp) for the device profile of a 2ndLife device. They are defined in
-# calculated_fields.py.
+# Loads the calculated fields of docs/thingsboard.md (R3, the charger
+# limit, and R5, the charge current ramp) for the device profile of a
+# 2ndLife device. They are defined in calculated_fields.py.
 #
 # First it runs every script test case on ThingsBoard's own TBEL engine
 # (POST /api/calculatedField/testScript) and stops if any result differs
@@ -30,16 +30,16 @@ esac
 # 1. Script tests on ThingsBoard's TBEL engine.
 FAILED=0
 COUNT=0
-while IFS=$'\t' read -r BODY EXPECTED FIELD; do
+while IFS=$'\t' read -r BODY EXPECTED KEY FIELD; do
     RESULT=$(tb_api POST /api/calculatedField/testScript "$BODY")
-    CHECK=$(RESULT="$RESULT" EXPECTED="$EXPECTED" python3 -c '
+    CHECK=$(RESULT="$RESULT" EXPECTED="$EXPECTED" KEY="$KEY" python3 -c '
 import json, os
 r = json.loads(os.environ["RESULT"])
 expected = json.loads(os.environ["EXPECTED"])
 if r.get("error"):
     print("error: " + r["error"])
 else:
-    got = json.loads(r["output"]).get("charge_current_a")
+    got = json.loads(r["output"]).get(os.environ["KEY"])
     print("ok" if got is not None and abs(float(got) - expected) < 1e-6
           else "esperaba %s, dio %s" % (expected, r["output"]))')
     COUNT=$((COUNT + 1))

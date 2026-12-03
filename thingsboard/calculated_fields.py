@@ -7,9 +7,9 @@ ScriptCalculatedFieldConfiguration in the ThingsBoard sources. A field is
 recalculated whenever one of its arguments changes.
 
   calculated_fields.py tests
-      Prints the script test cases, one per line, as the body that
-      POST /api/calculatedField/testScript expects, followed by a tab and
-      the expected output.
+      Prints the script test cases, one per line: the body that
+      POST /api/calculatedField/testScript expects, the expected value, the
+      output key and the field name, separated by tabs.
 
   calculated_fields.py fields PROFILE_ID
       Reads on stdin the profile's current calculated fields (the page that
@@ -53,9 +53,101 @@ if (!plateau && Math.abs(target - charge_current_a) < charge_current_deadband_a)
 return {"charge_current_a": target};
 """
 
-TS, SERVER, SHARED = "TS_LATEST", "SERVER_SCOPE", "SHARED_SCOPE"
+# --- R3: charger power limit -------------------------------------------------
+#
+# How much the charger may take, in kW: evse_limit_kw, a server attribute.
+# Every change is also sent to the rule chain (attributes updated), where R4
+# posts it to EveMove as maxPowerKw and copies it to the proxy device.
+#
+# The first row that applies wins (docs/thingsboard.md, R3):
+#   inverter shut down by a protection     -> 0
+#   ESP32 lost or never seen (SAFE)        -> safe_offgrid_kw if the last
+#                                             state was island, else safe_ongrid_kw
+#   island                                 -> min(safe_offgrid_kw, battery)
+#   high temperature                       -> grid_import_kw (battery rests)
+#   normal                                 -> min(evse_max_kw, grid_import_kw + battery)
+# battery = what the battery can deliver on the AC side right now: the
+# discharge limit the ESP32 writes to the inverter (763), which already
+# includes the BMS, the configured cap, the SOC floor and the island cap,
+# times the pack voltage, times the inverter efficiency.
+#
+# The result is rounded down to a whole kW: it never promises more than is
+# available, and small voltage changes do not send a new limit to EveMove
+# with every telemetry message.
+R3_EFFICIENCY = 0.95  # DC -> AC, to be confirmed with Sebastian
+R3_SCRIPT = """var limit;
+if (inv_shutdown == true) {
+    limit = 0;
+} else if (evse_mode != "NORMAL") {
+    limit = off_grid == true ? safe_offgrid_kw : safe_ongrid_kw;
+} else {
+    var battery_kw = inv_discharge_limit_a * bms_voltage_v / 1000 * %s;
+    if (battery_kw < 0) {
+        battery_kw = 0;
+    }
+    if (off_grid == true) {
+        limit = Math.min(safe_offgrid_kw, battery_kw);
+    } else if (prot_temp_high == true) {
+        limit = grid_import_kw;
+    } else {
+        limit = grid_import_kw + battery_kw;
+    }
+}
+limit = Math.min(limit, evse_max_kw);
+if (limit < 0) {
+    limit = 0;
+}
+return {"evse_limit_kw": Math.floor(limit) * 1.0};
+""" % R3_EFFICIENCY
+
+TS, SERVER, SHARED, CLIENT = "TS_LATEST", "SERVER_SCOPE", "SHARED_SCOPE", "CLIENT_SCOPE"
 
 FIELDS = [
+    {
+        "name": "R3 Límite del cargador",
+        "description": "docs/thingsboard.md R3: evse_limit_kw, lo que puede consumir el cargador",
+        "script": R3_SCRIPT,
+        # Defaults: with the ESP32 never seen, the limit is the safe one.
+        "arguments": {
+            "evse_mode": ("ATTRIBUTE", SERVER, "SAFE"),
+            "inv_shutdown": ("ATTRIBUTE", CLIENT, "false"),
+            "off_grid": ("ATTRIBUTE", CLIENT, "false"),
+            "prot_temp_high": ("ATTRIBUTE", CLIENT, "false"),
+            "grid_import_kw": ("ATTRIBUTE", SHARED, "35"),
+            "safe_ongrid_kw": ("ATTRIBUTE", SHARED, "35"),
+            "safe_offgrid_kw": ("ATTRIBUTE", SHARED, "25"),
+            "inv_discharge_limit_a": (TS, None, "0"),
+            "bms_voltage_v": (TS, None, "0"),
+            "evse_max_kw": ("ATTRIBUTE", SERVER, "60"),
+        },
+        "output_key": "evse_limit_kw",
+        "output_scope": SERVER,
+        "notify_rule_chain": True,
+        "tests": [
+            # battery: 90 A x 350 V x 0.95 = 29.9 kW; 40 + 29.9 > 60
+            ({}, 60.0),
+            # 30 A x 350 V x 0.95 = 9.98 kW; 40 + 9.98 = 49.98 -> 49
+            ({"inv_discharge_limit_a": 30}, 49.0),
+            # BMS invalid or SOC floor: the ESP32 writes 0, grid only
+            ({"inv_discharge_limit_a": 0}, 40.0),
+            ({"prot_temp_high": True}, 40.0),
+            ({"evse_max_kw": 30}, 30.0),
+            # island, discharge capped by the ESP32 at 25 kW / 350 V = 71.4 A:
+            # 71.4 x 350 x 0.95 = 23.7 kW
+            ({"off_grid": True, "inv_discharge_limit_a": 71.4}, 23.0),
+            ({"off_grid": True, "inv_discharge_limit_a": 0}, 0.0),
+            ({"inv_shutdown": True}, 0.0),
+            ({"evse_mode": "SAFE"}, 35.0),
+            ({"evse_mode": "SAFE", "off_grid": True}, 25.0),
+            ({"evse_mode": "SAFE", "inv_shutdown": True}, 0.0),
+        ],
+        "test_defaults": {
+            "evse_mode": "NORMAL", "inv_shutdown": False, "off_grid": False,
+            "prot_temp_high": False, "grid_import_kw": 40.0, "safe_ongrid_kw": 35.0,
+            "safe_offgrid_kw": 25.0, "inv_discharge_limit_a": 90.0, "bms_voltage_v": 350.0,
+            "evse_max_kw": 60.0,
+        },
+    },
     {
         "name": "R5 Rampa de corriente de carga",
         "description": "docs/thingsboard.md R5: charge_current_a según la celda más alta",
@@ -71,7 +163,9 @@ FIELDS = [
             "charge_current_deadband_a": ("ATTRIBUTE", SERVER, "1"),
             "charge_current_a": ("ATTRIBUTE", SHARED, "25"),
         },
+        "output_key": "charge_current_a",
         "output_scope": SHARED,
+        "notify_rule_chain": False,
         # (argument values, expected output)
         "tests": [
             ({"bms_cell_v_max": 3.90, "bms_soc_pct": 50, "charge_current_a": 25.0}, 25.0),
@@ -122,7 +216,7 @@ def definition(profile_id, f):
                     "sendWsUpdate": True,
                     "processCfs": True,
                     "updateAttributesOnlyOnValueChange": True,
-                    "sendAttributesUpdatedNotification": False,
+                    "sendAttributesUpdatedNotification": f["notify_rule_chain"],
                 },
             },
         },
@@ -140,7 +234,7 @@ def cmd_tests():
                 "arguments": {k: {"type": "SINGLE_VALUE", "ts": 0, "value": v}
                               for k, v in args.items()},
             }
-            print("%s\t%s\t%s" % (json.dumps(body), json.dumps(expected), f["name"]))
+            print("\t".join([json.dumps(body), json.dumps(expected), f["output_key"], f["name"]]))
 
 
 def cmd_fields(profile_id):

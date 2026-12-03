@@ -78,7 +78,7 @@ Es habitual que el corte de red también corte internet. En ese caso ThingsBoard
 
 **A verificar en el equipo:** si el cargador reduce su consumo a tiempo al pasar a isla, y qué hace el inversor si el cargador pide más de lo que permite la batería (si limita o si se dispara).
 
-**A decidir en la regla de ThingsBoard:** si la red e internet se cortan a la vez, el ESP32 probablemente no llegue a publicar `off_grid`. El último estado que ve ThingsBoard es "con red", y la regla de inactividad pediría `safe_ongrid_kw` en lugar de `safe_offgrid_kw`. El límite local de descarga en isla (sección 4.2) acota el daño mientras tanto.
+**Corte de red e internet a la vez (decidido: se acepta).** El ESP32 probablemente no llegue a publicar `off_grid`. El último estado que ve ThingsBoard es "con red", y la regla de inactividad pide `safe_ongrid_kw` en lugar de `safe_offgrid_kw`. Se acepta porque el cargador comparte internet con el ESP32 y en ese caso EveMove tampoco le llega. El límite local de descarga en isla (sección 4.2) protege la batería igual (thingsboard.md, R1).
 
 ## 4. Capa de seguridad local
 

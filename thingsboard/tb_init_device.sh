@@ -3,7 +3,8 @@
 # (docs/thingsboard.md, section 2):
 #   - shared attributes: every firmware parameter with its default, taken
 #     from src/app/params.cpp, and grid_import_kw at its operating value;
-#   - server attributes for the rules (inactivityTimeout, charge ramp);
+#   - server attributes for the rules (inactivityTimeout, charge ramp,
+#     charger maximum);
 #   - optionally the EveMove credentials, asked for without echo so they
 #     do not end up in the shell history;
 #   - optionally the PowerLimitProxy relation to the EveMove proxy device.
@@ -30,7 +31,8 @@ SERVER_ATTRIBUTES='{
   "V2": 4.1,
   "I_MAX": 25.0,
   "I_MIN": 1.0,
-  "charge_current_deadband_a": 1.0
+  "charge_current_deadband_a": 1.0,
+  "evse_max_kw": 60.0
 }'
 
 SHARED=$(python3 "$TB_DIR/params_json.py" "grid_import_kw=$GRID_IMPORT_KW") ||
@@ -44,7 +46,7 @@ tb_api POST "/api/plugins/telemetry/DEVICE/$DEV/attributes/SHARED_SCOPE" "$SHARE
 echo "  atributos compartidos: $(python3 -c 'import json,sys; print(len(json.loads(sys.argv[1])))' "$SHARED")"
 
 tb_api POST "/api/plugins/telemetry/DEVICE/$DEV/attributes/SERVER_SCOPE" "$SERVER_ATTRIBUTES" >/dev/null
-echo "  atributos de servidor: inactivityTimeout, V1, V2, I_MAX, I_MIN, charge_current_deadband_a"
+echo "  atributos de servidor: inactivityTimeout, V1, V2, I_MAX, I_MIN, charge_current_deadband_a, evse_max_kw"
 
 read -r -s -p "charge_box_id de EveMove (Enter para no cambiarlo): " BOX; echo
 read -r -s -p "setec_token de EveMove (Enter para no cambiarlo): " TOKEN; echo
