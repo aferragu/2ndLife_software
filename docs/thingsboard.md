@@ -29,8 +29,6 @@ Parámetros que solo usan las reglas; el ESP32 no los ve.
 | `evemove_charge_box_id` | dado por EveMove | Identificador del cargador en la API de EveMove (R4). Fijo para la etapa de desarrollo |
 | `evemove_charge_box_token` | dado por EveMove | Token de la API de EveMove (R4). Fijo para la etapa de desarrollo |
 
-Los tres atributos de EveMove llevan el prefijo `evemove_` porque EveMove es el proveedor de la API externa. Antes se llamaban `charge_box_id` y `setec_token`.
-
 ThingsBoard mantiene además, automáticamente, `active`, `lastActivityTime` e `inactivityAlarmTime`.
 
 Las reglas escriben otros dos atributos de servidor, que no se cargan a mano:
