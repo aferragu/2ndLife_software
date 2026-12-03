@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
 """Alarm rules of the 2ndLife device profile (docs/thingsboard.md, R7).
 
-Reads a ThingsBoard device profile (JSON, as GET /api/deviceProfile/{id}
-returns it) on stdin and writes it on stdout with these alarm rules in
-profileData.alarms. Rules with one of these alarm types are replaced; any
-other rule of the profile is kept. A summary goes to stderr.
+ThingsBoard 4.3 alarm rules ("Alarm Rules 2.0"), stored as calculated
+fields of type ALARM and saved with POST /api/alarm/rule. The JSON format
+follows AlarmRuleDefinition in the ThingsBoard sources.
+
+  alarms.py rules PROFILE_ID
+      Reads on stdin the profile's current rules (the page that
+      GET /api/alarm/rules/DEVICE_PROFILE/{id} returns) and prints one rule
+      per line, ready to POST. A rule that already exists with the same name
+      keeps its id and version, so it is updated instead of duplicated.
+
+  alarms.py strip-legacy
+      Reads a device profile on stdin and prints it without the legacy
+      profile alarm rules ("Old" in the UI) that have one of these alarm
+      types. Other legacy rules are kept.
 
 ESP32 inactivo is not here: it comes from the inactivity event, in the rule
 chain (R1).
 """
 import json
 import sys
-import unicodedata
 
 ATTR, TS = "ATTRIBUTE", "TIME_SERIES"
 
@@ -68,63 +77,101 @@ ALARMS = [
 ]
 
 
-def condition(kind, key, operation, value):
+CLIENT, SERVER = "CLIENT_SCOPE", "SERVER_SCOPE"
+
+
+def argument(kind, key):
+    if kind == TS:
+        return {"refEntityKey": {"key": key, "type": "TS_LATEST"}}
+    scope = SERVER if key == "active" else CLIENT
+    return {"refEntityKey": {"key": key, "type": "ATTRIBUTE", "scope": scope}}
+
+
+def condition_filter(kind, key, operation, value):
     if isinstance(value, bool):
         value_type, predicate = "BOOLEAN", {"type": "BOOLEAN"}
     elif isinstance(value, (int, float)):
         value_type, predicate = "NUMERIC", {"type": "NUMERIC"}
+        value = float(value)
     else:
         value_type, predicate = "STRING", {"type": "STRING", "ignoreCase": False}
-    predicate.update({
-        "operation": operation,
-        "value": {"defaultValue": value, "userValue": None, "dynamicValue": None},
-    })
-    return {"key": {"type": kind, "key": key}, "valueType": value_type,
-            "value": None, "predicate": predicate}
+    predicate.update({"operation": operation, "value": {"staticValue": value}})
+    return {"argument": key, "valueType": value_type, "operation": "AND",
+            "predicates": [predicate]}
 
 
 def rule(conditions):
     return {
-        "condition": {"condition": [condition(*c) for c in conditions],
-                      "spec": {"type": "SIMPLE"}},
-        "schedule": None,
-        "alarmDetails": None,
-        "dashboardId": None,
+        "condition": {
+            "type": "SIMPLE",
+            "expression": {
+                "type": "SIMPLE",
+                "operation": "AND",
+                "filters": [condition_filter(*c) for c in conditions],
+            },
+        },
     }
 
 
-def slug(text):
-    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    return "".join(c if c.isalnum() else "-" for c in ascii_text.lower())
-
-
-def alarm(alarm_type, severity, create, clear):
+def definition(profile_id, alarm_type, severity, create, clear):
+    arguments = {}
+    for kind, key, _, _ in create + clear:
+        arguments[key] = argument(kind, key)
     return {
-        "id": "2ndlife-" + slug(alarm_type),
-        "alarmType": alarm_type,
-        "createRules": {severity: rule(create)},
-        "clearRule": rule(clear),
-        "propagate": False,
-        "propagateToOwner": False,
-        "propagateToTenant": False,
-        "propagateRelationTypes": None,
+        "entityId": {"entityType": "DEVICE_PROFILE", "id": profile_id},
+        "name": alarm_type,
+        "configuration": {
+            "type": "ALARM",
+            "arguments": arguments,
+            "createRules": {severity: rule(create)},
+            "clearRule": rule(clear),
+            "propagate": False,
+            "propagateToOwner": False,
+            "propagateToOwnerHierarchy": False,
+            "propagateToTenant": False,
+            "propagateRelationTypes": None,
+        },
+        "additionalInfo": {"description": "2ndLife, docs/thingsboard.md R7"},
     }
 
 
-def main():
+def cmd_rules(profile_id):
+    page = json.load(sys.stdin)
+    existing = {r["name"]: r for r in page.get("data", [])}
+    updated = 0
+    for a in ALARMS:
+        d = definition(profile_id, *a)
+        old = existing.get(d["name"])
+        if old:
+            d["id"] = old["id"]
+            d["version"] = old.get("version")
+            d["debugSettings"] = old.get("debugSettings")
+            updated += 1
+        print(json.dumps(d, ensure_ascii=False))
+    sys.stderr.write("  reglas de alarma: %d (%d se actualizan, %d nuevas)\n"
+                     % (len(ALARMS), updated, len(ALARMS) - updated))
+
+
+def cmd_strip_legacy():
     profile = json.load(sys.stdin)
-    data = profile.setdefault("profileData", {}) or {}
-    profile["profileData"] = data
+    data = profile.get("profileData") or {}
     current = data.get("alarms") or []
     ours = {a[0] for a in ALARMS}
     kept = [a for a in current if a.get("alarmType") not in ours]
-    replaced = len(current) - len(kept)
-    data["alarms"] = kept + [alarm(*a) for a in ALARMS]
-    sys.stderr.write("perfil %s: %d reglas de alarma nuestras (%d reemplazadas, %d nuevas), "
-                     "%d de otras se conservan\n"
-                     % (profile.get("name"), len(ALARMS), replaced, len(ALARMS) - replaced,
-                        len(kept)))
+    data["alarms"] = kept
+    profile["profileData"] = data
+    sys.stderr.write("  reglas viejas del perfil: %d de las nuestras se borran, %d se conservan\n"
+                     % (len(current) - len(kept), len(kept)))
     json.dump(profile, sys.stdout, ensure_ascii=False)
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "rules":
+        cmd_rules(sys.argv[2])
+    elif len(sys.argv) == 2 and sys.argv[1] == "strip-legacy":
+        cmd_strip_legacy()
+    else:
+        sys.exit("uso: alarms.py rules PROFILE_ID | alarms.py strip-legacy")
 
 
 if __name__ == "__main__":
