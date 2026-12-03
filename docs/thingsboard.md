@@ -34,6 +34,22 @@ ThingsBoard mantiene además, automáticamente, `active`, `lastActivityTime` e `
 
 Los que lista [telemetria.md](telemetria.md), sección 5, con los valores acordados. Se editan desde el dashboard de configuración (sección 4.2). El widget de edición aplica los mismos rangos que el firmware, como primera barrera; la validación del ESP32 es la que manda.
 
+### 2.3 Scripts de carga y limpieza
+
+En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard con el JWT del usuario: se copia desde el perfil (*Copy JWT token*), y si no está en la variable `TB_JWT` el script lo pide sin mostrarlo. Vence en unas horas. El ID de cada device se copia desde sus detalles (*Copy device Id*). La URL por defecto es `https://thingsboard.cloud`; se cambia con `TB_URL`. Necesitan `bash`, `curl` y `python3`.
+
+- **`tb_init_device.sh DEVICE_ID [PROXY_ID]`** carga la configuración del device:
+  - los atributos compartidos de telemetria.md §5, leídos de la tabla del firmware (`src/app/params.cpp`), así que las keys son siempre las que espera el ESP32; todos con su default, salvo `grid_import_kw`, que va en su valor de operación (40 kW);
+  - los atributos de servidor de la sección 2.1, salvo `temp_high_evse_limit_kw`, que está sin definir;
+  - las credenciales de EveMove, que pide sin mostrarlas para que no queden en el historial de la terminal; con Enter se saltean y quedan las que había;
+  - si se da `PROXY_ID`, la relación `PowerLimitProxy` hacia el proxy de EveMove (R4).
+
+  Pisa las keys que ya existen y deja las demás. Al final avisa si el device tiene atributos compartidos que el firmware no usa, como nombres viejos o errores de tipeo.
+- **`tb_clear_device.sh [--all] DEVICE_ID`** deja el device vacío: borra los atributos de cliente, los compartidos y toda la telemetría, con su historial. Los atributos de cliente no se pueden borrar desde la interfaz, solo por la API. Los de servidor se conservan, porque tienen los parámetros de las reglas y las credenciales de EveMove; con `--all` se borran también. Los que mantiene ThingsBoard (`active`, `lastActivityTime`, …) no se tocan nunca. Antes de borrar muestra qué va a borrar y pide escribir el nombre del device.
+- **`params_json.py`** imprime los atributos compartidos del firmware en JSON. Lo usa `tb_init_device.sh`; sirve también para mirar los defaults.
+
+Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device.sh`.
+
 ## 3. Cadenas de reglas
 
 | Regla | Disparo | Qué hace |

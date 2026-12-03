@@ -9,6 +9,8 @@ namespace {
 // Ranges marked as proposals there are the initial values used here.
 // Inverter configuration defaults replicate what the original EMS writes
 // (Modbus captures of the manufacturer EMS).
+// thingsboard/params_json.py reads this table to load the defaults into a
+// ThingsBoard device: keep one entry per line, in this format.
 const ParamDef DEFS[PARAM_COUNT] = {
     // key                         storage   default   min       max        integer
     // Storage keys keep the names of the former limit_power,
