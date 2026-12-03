@@ -46,6 +46,7 @@ En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard co
 
   Pisa las keys que ya existen y deja las demás. Al final avisa si el device tiene atributos compartidos que el firmware no usa, como nombres viejos o errores de tipeo.
 - **`tb_clear_device.sh [--all] DEVICE_ID`** deja el device vacío: borra los atributos de cliente, los compartidos y toda la telemetría, con su historial. Los atributos de cliente no se pueden borrar desde la interfaz, solo por la API. Los de servidor se conservan, porque tienen los parámetros de las reglas y las credenciales de EveMove; con `--all` se borran también. Los que mantiene ThingsBoard (`active`, `lastActivityTime`, …) no se tocan nunca. Antes de borrar muestra qué va a borrar y pide escribir el nombre del device.
+- **`tb_set_alarms.sh [--dry-run] DEVICE_ID`** carga las reglas de alarma de R7 en el perfil del device. Las reglas están definidas en `alarms.py`. Reemplaza las que tienen los mismos tipos de alarma y conserva las demás del perfil. Antes de enviar guarda una copia del perfil en `thingsboard/.backup/`, que git ignora; con `--dry-run` guarda la copia y el perfil nuevo sin enviarlo. Si el device está en el perfil por defecto, no hace nada.
 - **`params_json.py`** imprime los atributos compartidos del firmware en JSON. Lo usa `tb_init_device.sh`; sirve también para mirar los defaults.
 
 Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device.sh`.
@@ -146,7 +147,7 @@ Solo se reenvía si la diferencia con el último valor enviado supera `charge_cu
 
 Se crean cuando la condición aparece y se limpian solas cuando desaparece.
 
-Salvo `ESP32 inactivo`, que sale de un evento y está en la cadena de reglas (R1), se arman como **reglas de alarma del perfil** del dispositivo (*Device profile → Alarm rules*): cada una tiene una condición de creación y una de limpieza sobre un atributo de cliente o una telemetría, y no lleva código. Las evalúa el nodo *Device profile* de la cadena. Dentro de una regla, varias condiciones sobre keys distintas se combinan solo con Y; por eso las que dependen de una key u otra van como alarmas separadas.
+Salvo `ESP32 inactivo`, que sale de un evento y está en la cadena de reglas (R1), se cargan con `thingsboard/tb_set_alarms.sh` (sección 2.3) como **reglas de alarma del perfil** del dispositivo (*Device profile → Alarm rules*): cada una tiene una condición de creación y una de limpieza sobre un atributo de cliente o una telemetría, y no lleva código. Las evalúa el nodo *Device profile* de la cadena. Dentro de una regla, varias condiciones sobre keys distintas se combinan solo con Y; por eso las que dependen de una key u otra van como alarmas separadas.
 
 | Alarma | Key (tipo) | Crea | Limpia | Severidad |
 | --- | --- | --- | --- | --- |
