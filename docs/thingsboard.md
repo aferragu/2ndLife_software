@@ -144,25 +144,34 @@ Solo se reenvía si la diferencia con el último valor enviado supera `charge_cu
 
 Se crean cuando la condición aparece y se limpian solas cuando desaparece.
 
-| Alarma | Condición | Severidad |
-| --- | --- | --- |
-| ESP32 inactivo | Evento de inactividad (R1) | Crítica |
-| Gas | `prot_gas = true` | Crítica |
-| Temperatura crítica | `prot_temp_critical = true` | Crítica |
-| SOC bajo en isla | `prot_soc_min_offgrid = true` | Mayor |
-| Temperatura alta | `prot_temp_high = true` | Mayor |
-| Sistema en isla | `off_grid = true` | Mayor |
-| Falla del inversor | `inv_fault = 1` | Mayor |
-| Falla del BMS | `bms_fault ≠ 0` o `bms_protection ≠ 0` | Mayor |
-| Sin comunicación con el inversor | `inv_comm_ok = false` | Mayor |
-| Dato del BMS inválido | `bms_data_ok = false` | Mayor |
-| SOC mínimo | `prot_soc_min = true` | Menor |
-| Modo seguro del ESP32 | `sys_safe_mode = true` con el dispositivo activo | Menor |
-| Sensor caído | `env_sensor_ok = false` o `gas_sensor_ok = false` | Menor |
-| Configuración rechazada | Cambio de `sys_config_rejected` | Advertencia |
-| Alarma del inversor o del BMS | `inv_alarm = 1` o `bms_alarm ≠ 0` | Advertencia |
+Salvo `ESP32 inactivo`, que sale de un evento y está en la cadena de reglas (R1), se arman como **reglas de alarma del perfil** del dispositivo (*Device profile → Alarm rules*): cada una tiene una condición de creación y una de limpieza sobre un atributo de cliente o una telemetría, y no lleva código. Las evalúa el nodo *Device profile* de la cadena. Dentro de una regla, varias condiciones sobre keys distintas se combinan solo con Y; por eso las que dependen de una key u otra van como alarmas separadas.
+
+| Alarma | Key (tipo) | Crea | Limpia | Severidad |
+| --- | --- | --- | --- | --- |
+| ESP32 inactivo | Evento de inactividad (R1, cadena de reglas) | Inactividad | Actividad | Crítica |
+| Gas | `prot_gas` (atributo) | `= true` | `= false` | Crítica |
+| Temperatura crítica | `prot_temp_critical` (atributo) | `= true` | `= false` | Crítica |
+| SOC bajo en isla | `prot_soc_min_offgrid` (atributo) | `= true` | `= false` | Mayor |
+| Temperatura alta | `prot_temp_high` (atributo) | `= true` | `= false` | Mayor |
+| Sistema en isla | `off_grid` (atributo) | `= true` | `= false` | Mayor |
+| Falla del inversor | `inv_fault` (telemetría) | `= 1` | `= 0` | Mayor |
+| Falla del BMS | `bms_fault` (telemetría) | `≠ 0` | `= 0` | Mayor |
+| Protección del BMS | `bms_protection` (telemetría) | `≠ 0` | `= 0` | Mayor |
+| Sin comunicación con el inversor | `inv_comm_ok` (atributo) | `= false` | `= true` | Mayor |
+| Dato del BMS inválido | `bms_data_ok` (atributo) | `= false` | `= true` | Mayor |
+| SOC mínimo | `prot_soc_min` (atributo) | `= true` | `= false` | Menor |
+| Modo seguro del ESP32 | `sys_safe_mode` (atributo) y `active` (atributo de servidor) | `sys_safe_mode = true` y `active = true` | `sys_safe_mode = false` | Menor |
+| Sensor ambiente caído | `env_sensor_ok` (atributo) | `= false` | `= true` | Menor |
+| Detector de gas sin respuesta | `gas_sensor_ok` (atributo) | `= false` | `= true` | Menor |
+| Configuración rechazada | `sys_config_rejected` (atributo) | contiene `=` | no contiene `=` | Advertencia |
+| Alarma del inversor | `inv_alarm` (telemetría) | `= 1` | `= 0` | Advertencia |
+| Alarma del BMS | `bms_alarm` (telemetría) | `≠ 0` | `= 0` | Advertencia |
 
 Las alarmas de gas y temperatura crítica no se limpian solas: el ESP32 mantiene el latch hasta el rearme manual por RPC (sección 4.2).
+
+**Configuración rechazada.** `sys_config_rejected` tiene la forma `key=valor (motivo)` cuando hay un rechazo y queda vacío cuando el siguiente cambio se aplica. La condición "contiene `=`" evita comparar contra un texto vacío, que la interfaz no siempre acepta.
+
+**Modo seguro del ESP32.** La condición `active = true` evita que se dispare junto con `ESP32 inactivo`, que ya cubre ese caso. Si el ESP32 se pierde estando en modo seguro, la alarma queda activa hasta que vuelva y publique `sys_safe_mode = false`.
 
 ## 4. Dashboards
 
