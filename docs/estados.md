@@ -113,6 +113,8 @@ En cada ciclo de control calcula estas salidas, cada una con sus reglas evaluada
 
 Con el inversor en DESCONOCIDO no se escribe nada: el resolvedor sigue calculando, pero las escrituras fallan y se reintentan en el ciclo siguiente.
 
+Las corrientes de carga y descarga resultantes se publican como telemetría (`inv_charge_limit_a`, `inv_discharge_limit_a`; telemetria.md, 3.5). ThingsBoard usa la de descarga para calcular cuánto puede consumir el cargador (thingsboard.md, R3): como ya incluye el BMS, el SOC mínimo y el recorte en isla, ThingsBoard no repite esas reglas.
+
 ## 4. Decisiones
 
 ### 4.1 BMS inválido: pasamanos

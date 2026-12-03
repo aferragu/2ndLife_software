@@ -10,6 +10,7 @@
 
 #include "app/client_attributes.h"
 #include "app/control.h"
+#include "app/inverter_writes.h"
 #include "app/params_store.h"
 #include "app/shared_attributes.h"
 #include "credentials.h"
@@ -89,8 +90,9 @@ bool fresh(uint32_t rx_ms, uint32_t now, uint32_t max_age_ms) {
     return rx_ms != 0 && now - rx_ms <= max_age_ms;
 }
 
-// Three messages: BMS, inverter (with grid), cabinet. A group is published
-// only with valid, recent data (arquitectura.md, principle 2).
+// Four messages: BMS, inverter (with grid), cabinet, control outputs. A
+// group is published only with valid, recent data (arquitectura.md,
+// principle 2).
 void publish_telemetry(uint32_t now) {
     const SystemState& s = *state;
     const uint32_t period = (uint32_t)s.params.get(ParamId::TelemetryPeriodMs);
@@ -110,6 +112,12 @@ void publish_telemetry(uint32_t now) {
 
     if (device_ok(s.env.health)) {
         publish_items(items, telemetry_env(s.env.temp_c, s.env.humidity_pct, items));
+    }
+
+    // The limits of the last control cycle, the same ones the inverter
+    // writes use (stale outputs are not written either).
+    if (inverter_outputs_fresh(s, now)) {
+        publish_items(items, telemetry_control(s.control.outputs, items));
     }
 }
 

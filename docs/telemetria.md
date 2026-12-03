@@ -96,6 +96,19 @@ No hay mediciones del lado de la carga: los registros 200–214 son del protocol
 
 Solo se publican si la lectura es válida.
 
+### 3.5 Límites aplicados al inversor
+
+No son mediciones: son las corrientes máximas que el ESP32 decide y escribe en el inversor. Las calcula el resolvedor (estados.md, sección 3) en cada ciclo de control.
+
+| Key | Unidad | Fuente | Descripción | Opcional |
+| --- | --- | --- | --- | --- |
+| `inv_charge_limit_a` | A | Reg. 764 | Corriente máxima de carga escrita en el inversor: `charge_current_a` (rampa de ThingsBoard, R5) saturada con `bms_max_charge_a`, o 0 si el BMS no es válido | |
+| `inv_discharge_limit_a` | A | Reg. 763 | Corriente máxima de descarga escrita en el inversor: el mínimo entre `inv_max_discharge_a` y `bms_max_discharge_a`; 0 si el BMS no es válido o el SOC está en el mínimo; en isla, además, recortada a `safe_offgrid_kw` / `bms_voltage_v` | |
+
+No confundir con los otros dos límites de descarga, que son entradas de este: `bms_max_discharge_a` es lo que el BMS permite, e `inv_max_discharge_a` es el tope configurado desde ThingsBoard. `inv_discharge_limit_a` es lo que la batería puede entregar de verdad en ese momento, y es lo que usa ThingsBoard para calcular cuánto puede consumir el cargador (thingsboard.md, R3). Lo mismo para la carga: `inv_charge_limit_a` muestra cuánto quedó de la corriente pedida por la rampa después de saturarla con el BMS.
+
+Se publican mientras las salidas del control están vigentes, es decir, con la misma condición con que se escriben en el inversor (no más viejas que 3 s). Con el firmware compilado en modo de solo lectura (`INVERTER_READ_ONLY`) se publican igual: son los valores que se escribirían.
+
 ## 4. Atributos de cliente (ESP32 → ThingsBoard)
 
 Se publican cuando cambian, y todos juntos al conectar.
@@ -213,12 +226,12 @@ Límite de ThingsBoard Cloud por dispositivo: 15.000 data points de telemetría 
 
 | Configuración | Keys | Período 20 s | Período 10 s |
 | --- | --- | --- | --- |
-| Solo campos obligatorios | 28 | 5.040 | 10.080 |
-| Con todos los opcionales | 41 | 7.380 | 14.760 (al borde del límite) |
+| Solo campos obligatorios | 30 | 5.400 | 10.800 |
+| Con todos los opcionales | 43 | 7.740 | 15.480 (**pasa el límite**) |
 
-Se publican 3 mensajes por período: unos 540 mensajes por hora a 20 s.
+Se publican 4 mensajes por período: unos 720 mensajes por hora a 20 s.
 
-Regla: con todos los opcionales habilitados, el período no puede bajar de 9,8 s (solo con los obligatorios, de 6,7 s); conviene dejar margen sobre esos valores. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
+Regla: con todos los opcionales habilitados, el período no puede bajar de 10,4 s (solo con los obligatorios, de 7,2 s); conviene dejar margen sobre esos valores. El rango de `telemetry_period_ms` empieza en 10 s, así que **con los opcionales habilitados no hay que bajarlo de 11 s**. Los opcionales están deshabilitados por defecto (sección 1). Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
 
 ## 8. Migración desde el firmware actual
 

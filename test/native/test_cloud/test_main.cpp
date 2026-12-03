@@ -38,7 +38,7 @@ BmsData bms_received_at(uint32_t t) {
 // --- Telemetry ---------------------------------------------------------------
 
 void test_telemetry_budget_matches_contract() {
-    // telemetria.md, section 7: 28 mandatory keys, 41 with the optional ones.
+    // telemetria.md, section 7: 30 mandatory keys, 43 with the optional ones.
     TelemetryItem items[TELEMETRY_MAX_ITEMS];
     BmsData b;
     InverterStatus st;
@@ -49,8 +49,24 @@ void test_telemetry_budget_matches_contract() {
     const size_t inv = telemetry_inverter(st, ac, dc, grid, true, false, items);
     const size_t inv_opt = telemetry_inverter(st, ac, dc, grid, true, true, items);
     const size_t env = telemetry_env(20, 50, items);
-    TEST_ASSERT_EQUAL(28, bms + inv + env);
-    TEST_ASSERT_EQUAL(41, bms + inv_opt + env);
+    const size_t ctl = telemetry_control(ControlOutputs(), items);
+    TEST_ASSERT_EQUAL(30, bms + inv + env + ctl);
+    TEST_ASSERT_EQUAL(43, bms + inv_opt + env + ctl);
+}
+
+void test_telemetry_control_limits() {
+    // The currents the ESP32 writes to the inverter (764, 763), which
+    // ThingsBoard uses to compute the charger limit (thingsboard.md, R3).
+    TelemetryItem items[TELEMETRY_MAX_ITEMS];
+    ControlOutputs o;
+    o.max_charge_a = 12.5f;
+    o.max_discharge_a = 71.4f;
+    const size_t n = telemetry_control(o, items);
+    TEST_ASSERT_EQUAL(2, n);
+    TEST_ASSERT_EQUAL_STRING("inv_charge_limit_a", items[0].key);
+    TEST_ASSERT_EQUAL_FLOAT(12.5f, items[0].value);
+    TEST_ASSERT_EQUAL_STRING("inv_discharge_limit_a", items[1].key);
+    TEST_ASSERT_EQUAL_FLOAT(71.4f, items[1].value);
 }
 
 void test_telemetry_keys_and_values() {
@@ -237,6 +253,7 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_telemetry_budget_matches_contract);
     RUN_TEST(test_telemetry_keys_and_values);
+    RUN_TEST(test_telemetry_control_limits);
     RUN_TEST(test_bms_fresh_needs_every_frame_recently);
     RUN_TEST(test_attribute_published_only_on_change);
     RUN_TEST(test_attributes_all_again_after_reconnection);
