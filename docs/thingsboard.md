@@ -80,12 +80,12 @@ Un único nodo calcula el límite de potencia del cargador, `evse_limit_kw`, com
 
 `evse_limit_kw` es cuánto puede consumir el cargador en cada momento. EveMove lo usa como `maxPowerKw`: es la potencia que el cargador ofrece al vehículo en la negociación OCPP, que no manejamos nosotros.
 
-**Nombres.** Adentro del sistema el valor se llama `evse_limit_kw`, igual que en el ESP32 y en R3. Hacia EveMove se llama `maxPowerKw` (así, con `K` mayúscula y `w` minúscula), que es la clave que espera su API. Se usa ese nombre en los dos lugares que ve EveMove: el cuerpo del POST y el atributo del proxy. El nombre anterior del proxy, `power_limit`, y el atributo de prueba `test_power_offer` dejan de usarse.
+**Nombres.** Adentro del sistema el valor se llama `evse_limit_kw`, igual que en el ESP32 y en R3. Hacia EveMove se llama `maxPowerKw` (así, con `K` mayúscula y `w` minúscula), que es la clave que espera su API. Se usa ese nombre en los dos lugares que ve EveMove: el cuerpo del POST y el atributo del proxy. En el proxy ya se llama así. En el dispositivo propio el valor se llamaba `power_limit` y en la prueba `test_power_offer`; los dos pasan a `evse_limit_kw`.
 
 El valor llega a EveMove por dos caminos, armados en noviembre en un dispositivo de prueba:
 
 - **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. El identificador del cargador y el token son atributos de servidor del dispositivo (`charge_box_id`, `setec_token`, sección 2.1), no van escritos en la regla. EveMove no tiene acceso a este dispositivo, así que no los ve.
-- **Dispositivo proxy** `EVEmove_PowerLimit_Public`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
+- **Dispositivo proxy** `EVEmove_PowerLimit_Public`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa (ya existe con ese nombre). La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
 
 Hay que conectar estos dos caminos a la salida de R3, en lugar del atributo de prueba que usan hoy.
 
