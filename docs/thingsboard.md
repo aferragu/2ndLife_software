@@ -47,6 +47,7 @@ En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard co
   Pisa las keys que ya existen y deja las demás. Al final avisa si el device tiene atributos compartidos que el firmware no usa, como nombres viejos o errores de tipeo.
 - **`tb_clear_device.sh [--all] DEVICE_ID`** deja el device vacío: borra los atributos de cliente, los compartidos y toda la telemetría, con su historial. Los atributos de cliente no se pueden borrar desde la interfaz, solo por la API. Los de servidor se conservan, porque tienen los parámetros de las reglas y las credenciales de EveMove; con `--all` se borran también. Los que mantiene ThingsBoard (`active`, `lastActivityTime`, …) no se tocan nunca. Antes de borrar muestra qué va a borrar y pide escribir el nombre del device.
 - **`tb_set_alarms.sh [--dry-run] DEVICE_ID`** carga las reglas de alarma de R7 para el perfil del device, definidas en `alarms.py`. Son reglas del sistema de alarmas de ThingsBoard 4.3 (*Alarms → Alarm rules*), que se guardan con `POST /api/alarm/rule`. Si se corre otra vez, actualiza las que ya existen en vez de duplicarlas. Las reglas de alarma viejas del perfil (*Old* en la interfaz) no las toca. Con `--dry-run` deja en `thingsboard/.backup/`, que git ignora, lo que enviaría, sin enviarlo. Si el device está en el perfil por defecto, no hace nada.
+- **`tb_set_calculated_fields.sh [--test-only] DEVICE_ID`** carga los campos calculados del perfil (hoy, R5), definidos en `calculated_fields.py`. Antes de guardar, corre los casos de prueba de cada script en el motor TBEL del propio ThingsBoard (`POST /api/calculatedField/testScript`) y, si alguno no da lo esperado, no guarda nada. Si se corre otra vez, actualiza los campos que ya existen. Con `--test-only` solo corre las pruebas.
 - **`params_json.py`** imprime los atributos compartidos del firmware en JSON. Lo usa `tb_init_device.sh`; sirve también para mirar los defaults.
 
 Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device.sh`.
@@ -61,7 +62,7 @@ Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device
 | R2 | Cambio de cualquier entrada de R3 | Recalcula el límite del cargador |
 | R3 | — | Cálculo del límite del cargador (nodo de script) |
 | R4 | Cambio del límite calculado | Envía el límite a EveMove |
-| R5 | Telemetría del BMS | Rampa de corriente de carga |
+| R5 | Telemetría del BMS o cambio de parámetros | Rampa de corriente de carga (campo calculado del perfil) |
 | R6 | Cambio de `grid_import_kw` | Estrategia de operación |
 | R7 | Atributos de cliente y telemetría | Alarmas |
 
@@ -120,7 +121,9 @@ Hay que conectar estos dos caminos a la salida de R3, en lugar del atributo de p
 
 ### R5 — Rampa de corriente de carga
 
-Calcula la corriente de carga de la batería en función de la tensión de la celda más alta y la envía al ESP32 como atributo compartido `charge_current_a`. Se evalúa con cada telemetría del BMS.
+Calcula la corriente de carga de la batería en función de la tensión de la celda más alta y la envía al ESP32 como atributo compartido `charge_current_a`.
+
+Es un **campo calculado** del perfil del dispositivo (ThingsBoard 4.3, tipo script), no una rama de la cadena de reglas. Se carga con `thingsboard/tb_set_calculated_fields.sh` (sección 2.3), y el script está en `thingsboard/calculated_fields.py`. Se recalcula cada vez que cambia alguna de sus entradas: la telemetría del BMS, los parámetros de la rampa o el propio `charge_current_a`. Así, un cambio de `V1` o `V2` desde el dashboard se aplica sin esperar a la próxima telemetría. Al guardar el atributo compartido, ThingsBoard se lo envía al ESP32.
 
 Con `V = bms_cell_v_max`:
 
@@ -135,7 +138,7 @@ Es decir: carga a corriente plena hasta que la celda más alta llega a `V1`; ent
 
 Ejemplo con los valores por defecto: con la celda más alta en 4,05 V (a mitad de camino entre 4,00 y 4,10), la corriente es 25 × (4,10 − 4,05) / 0,10 = 12,5 A.
 
-Solo se reenvía si la diferencia con el último valor enviado supera `charge_current_deadband_a`, para no generar un atributo por cada telemetría. El ESP32 la satura con `bms_max_charge_a` y, sin conexión, mantiene el último valor recibido.
+Solo se reenvía si la diferencia con el último valor enviado llega a `charge_current_deadband_a`, para no generar un atributo por cada telemetría. Los valores de los extremos (0, `I_MIN` e `I_MAX`) se envían siempre que cambien, para que la corriente quede exactamente en ellos y no a menos de un margen. El valor se redondea a 0,1 A. El ESP32 la satura con `bms_max_charge_a` y, sin conexión, mantiene el último valor recibido.
 
 *A revisar:* `V1` y `V2` dependen de la química de las celdas. La batería es de auto: por los datos del banco (celdas en 3,83–3,86 V con SOC 99 %, cortes del BMS de 373 V y 265 V con unas 90 celdas en serie, es decir 4,15 V y 2,94 V por celda) es probablemente NMC. Los valores por defecto de abajo están pensados para eso y quedan *a confirmar con Sebastián* contra la hoja de datos. Los valores de v1 (3,20 V y 3,40 V) eran para otra química: con estas celdas la rampa habría mandado siempre `I_MIN`.
 
