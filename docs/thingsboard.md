@@ -222,5 +222,6 @@ Los dashboards actuales (carpeta `thingsboard/`) se reemplazan por estos.
 - Límite del cargador en operación normal (R3).
 - `temp_high_evse_limit_kw`.
 - Corte simultáneo de red e internet (R1).
+- Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
 - Con EveMove (R4): modo seguro de 35 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
