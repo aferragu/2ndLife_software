@@ -25,6 +25,8 @@ Parámetros que solo usan las reglas; el ESP32 no los ve.
 | `I_MIN` | 1 A | Rampa de carga: corriente por encima de `V2` (R5) |
 | `charge_current_deadband_a` | 1 A | Cambio mínimo de `charge_current_a` para reenviarlo al ESP32 (R5) |
 | `temp_high_evse_limit_kw` | *a definir* | Potencia máxima del cargador con temperatura alta (R3) |
+| `charge_box_id` | dado por EveMove | Identificador del cargador en la API de EveMove (R4). Fijo para la etapa de desarrollo |
+| `setec_token` | dado por EveMove | Token de la API de EveMove (R4). Fijo para la etapa de desarrollo |
 
 ThingsBoard mantiene además, automáticamente, `active`, `lastActivityTime` e `inactivityAlarmTime`.
 
@@ -76,14 +78,26 @@ Un único nodo calcula el límite de potencia del cargador, `evse_limit_kw`, com
 
 ### R4 — Envío a EveMove
 
-`evse_limit_kw` es cuánto puede consumir el cargador en cada momento. EveMove lo usa como `maxPowerKw`: es la potencia que el cargador ofrece al vehículo en la negociación OCPP, que no manejamos nosotros. Llega por dos caminos, armados en noviembre en un dispositivo de prueba:
+`evse_limit_kw` es cuánto puede consumir el cargador en cada momento. EveMove lo usa como `maxPowerKw`: es la potencia que el cargador ofrece al vehículo en la negociación OCPP, que no manejamos nosotros.
 
-- **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. El identificador del cargador y el token son atributos de servidor (`charge_box_id`, `setec_token`), no van escritos en la regla.
-- **Dispositivo proxy** para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real: la regla copia el valor a un dispositivo aparte, que tiene solo ese atributo compartido. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lee el proxy con el token de acceso de ese dispositivo (API de dispositivos), que no vence y solo da acceso a él.
+**Nombres.** Adentro del sistema el valor se llama `evse_limit_kw`, igual que en el ESP32 y en R3. Hacia EveMove se llama `maxPowerKw` (así, con `K` mayúscula y `w` minúscula), que es la clave que espera su API. Se usa ese nombre en los dos lugares que ve EveMove: el cuerpo del POST y el atributo del proxy. El nombre anterior del proxy, `power_limit`, y el atributo de prueba `test_power_offer` dejan de usarse.
+
+El valor llega a EveMove por dos caminos, armados en noviembre en un dispositivo de prueba:
+
+- **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. El identificador del cargador y el token son atributos de servidor del dispositivo (`charge_box_id`, `setec_token`, sección 2.1), no van escritos en la regla. EveMove no tiene acceso a este dispositivo, así que no los ve.
+- **Dispositivo proxy** `EVEmove_PowerLimit_Public`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
 
 Hay que conectar estos dos caminos a la salida de R3, en lugar del atributo de prueba que usan hoy.
 
-*A acordar con EveMove:* el `chargeBoxId` real y el token definitivo; cada cuánto consultan el proxy (por los límites del plan de ThingsBoard, del orden de 10 a 30 s); y qué hace el cargador si no puede leer el valor (mantener el último o bajar a un valor seguro). Esto último es importante: si se cae ThingsBoard, R1 no puede poner el cargador en modo seguro, así que la respuesta segura tiene que estar del lado de EveMove.
+**Debug del nodo REST.** Con el debug activado, ThingsBoard guarda en los eventos del nodo los metadatos del mensaje, token incluido. Sirve para probar, pero en producción hay que apagarlo.
+
+**Si EveMove no puede leer el valor** (ThingsBoard caído o sin respuesta), el cargador pasa a modo seguro: `safe_limit_power`, hoy 35 kW, por debajo de `limit_power` (40 kW). Es lo simétrico de R1, que cubre la caída del ESP32 pero no la de ThingsBoard. Ese valor no cubre la isla, que pide 25 kW (`safe_limit_power_offgrid`): EveMove no sabe si estamos en isla, y si se cae ThingsBoard tampoco puede enterarse. En ese caso acota el daño el límite local de descarga del ESP32 en isla, como en R1.
+
+*A confirmar con EveMove:*
+
+- Que el modo seguro sea 35 kW.
+- Cada cuánto consultan el proxy; estiman que poco, se verifica en la prueba.
+- Qué pasa si se corta internet en el sitio. Si el cargador comparte la conexión con el ESP32, EveMove pierde también el cargador, y el límite que aplica es el que el cargador tenga configurado localmente para operar sin conexión. Conviene que ese valor sea también un valor seguro.
 
 ### R5 — Rampa de corriente de carga
 
@@ -175,5 +189,5 @@ Los dashboards actuales (carpeta `thingsboard/`) se reemplazan por estos.
 - Límite del cargador en operación normal (R3).
 - `temp_high_evse_limit_kw`.
 - Corte simultáneo de red e internet (R1).
-- Con EveMove (R4): `chargeBoxId`, token, frecuencia de consulta y qué hace el cargador si no puede leer `maxPowerKw`.
+- Con EveMove (R4): modo seguro de 35 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
