@@ -5,8 +5,8 @@
 #     from src/app/params.cpp, and grid_import_kw at its operating value;
 #   - server attributes for the rules (inactivityTimeout, charge ramp,
 #     charger maximum);
-#   - optionally the EveMove credentials, asked for without echo so they
-#     do not end up in the shell history;
+#   - optionally the EveMove API URL, and the credentials, asked for
+#     without echo so they do not end up in the shell history;
 #   - optionally the PowerLimitProxy relation to the EveMove proxy device.
 #
 # Existing keys are overwritten; other keys are left as they are, and the
@@ -48,17 +48,19 @@ echo "  atributos compartidos: $(python3 -c 'import json,sys; print(len(json.loa
 tb_api POST "/api/plugins/telemetry/DEVICE/$DEV/attributes/SERVER_SCOPE" "$SERVER_ATTRIBUTES" >/dev/null
 echo "  atributos de servidor: inactivityTimeout, V1, V2, I_MAX, I_MIN, charge_current_deadband_a, evse_max_kw"
 
+read -r -p "URL de la API de EveMove, evemove_api_url (Enter para no cambiarla): " URL
 read -r -s -p "charge_box_id de EveMove (Enter para no cambiarlo): " BOX; echo
 read -r -s -p "setec_token de EveMove (Enter para no cambiarlo): " TOKEN; echo
-EVEMOVE=$(BOX=$BOX TOKEN=$TOKEN python3 -c '
+EVEMOVE=$(URL=$URL BOX=$BOX TOKEN=$TOKEN python3 -c '
 import json, os
 d = {}
+if os.environ["URL"]: d["evemove_api_url"] = os.environ["URL"]
 if os.environ["BOX"]: d["charge_box_id"] = os.environ["BOX"]
 if os.environ["TOKEN"]: d["setec_token"] = os.environ["TOKEN"]
 print(json.dumps(d))')
 if [ "$EVEMOVE" != "{}" ]; then
     tb_api POST "/api/plugins/telemetry/DEVICE/$DEV/attributes/SERVER_SCOPE" "$EVEMOVE" >/dev/null
-    echo "  credenciales de EveMove: cargadas"
+    echo "  EveMove: $(printf '%s' "$EVEMOVE" | python3 -c 'import json,sys; print(", ".join(json.load(sys.stdin)))')"
 fi
 
 if [ -n "$PROXY" ]; then

@@ -25,6 +25,7 @@ Parámetros que solo usan las reglas; el ESP32 no los ve.
 | `I_MIN` | 1 A | Rampa de carga: corriente por encima de `V2` (R5) |
 | `charge_current_deadband_a` | 1 A | Cambio mínimo de `charge_current_a` para reenviarlo al ESP32 (R5) |
 | `evse_max_kw` | 60 kW | Potencia máxima del cargador (R3) |
+| `evemove_api_url` | dada por EveMove | URL de la API de EveMove a la que R4 hace el POST. Así cambiar de ambiente (desarrollo, producción) no requiere tocar la regla |
 | `charge_box_id` | dado por EveMove | Identificador del cargador en la API de EveMove (R4). Fijo para la etapa de desarrollo |
 | `setec_token` | dado por EveMove | Token de la API de EveMove (R4). Fijo para la etapa de desarrollo |
 
@@ -48,7 +49,7 @@ En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard co
 - **`tb_init_device.sh DEVICE_ID [PROXY_ID]`** carga la configuración del device:
   - los atributos compartidos de telemetria.md §5, leídos de la tabla del firmware (`src/app/params.cpp`), así que las keys son siempre las que espera el ESP32; todos con su default, salvo `grid_import_kw`, que va en su valor de operación (40 kW);
   - los atributos de servidor de la sección 2.1 que se cargan a mano: `inactivityTimeout`, los de la rampa de carga y `evse_max_kw`;
-  - las credenciales de EveMove, que pide sin mostrarlas para que no queden en el historial de la terminal; con Enter se saltean y quedan las que había;
+  - la URL de la API de EveMove y sus credenciales; las credenciales las pide sin mostrarlas, para que no queden en el historial de la terminal; con Enter se saltea cada una y queda la que había;
   - si se da `PROXY_ID`, la relación `PowerLimitProxy` hacia el proxy de EveMove (R4).
 
   Pisa las keys que ya existen y deja las demás. Al final avisa si el device tiene atributos compartidos que el firmware no usa, como nombres viejos o errores de tipeo.
@@ -151,7 +152,7 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95
 
 El valor llega a EveMove por dos caminos, armados en noviembre en un dispositivo de prueba:
 
-- **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. El identificador del cargador y el token son atributos de servidor del dispositivo (`charge_box_id`, `setec_token`, sección 2.1), no van escritos en la regla. EveMove no tiene acceso a este dispositivo, así que no los ve.
+- **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. La URL, el identificador del cargador y el token son atributos de servidor del dispositivo (`evemove_api_url`, `charge_box_id`, `setec_token`, sección 2.1), no van escritos en la regla: un nodo *Originator attributes* los trae a los metadatos del mensaje, y el nodo REST los toma de ahí (el campo de URL acepta `${clave}` para metadatos y `$[clave]` para datos del mensaje). EveMove no tiene acceso a este dispositivo, así que no los ve.
 - **Dispositivo proxy** `EVEmove_PowerLimit_Public`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa (ya existe con ese nombre). La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
 
 **Disparo.** Cada vez que R3 cambia `evse_limit_kw`, ThingsBoard manda a la cadena del dispositivo un mensaje de atributos actualizados (*Attributes Updated*, ámbito de servidor) con ese valor. La rama de R4 sale de esa salida del *Message Type Switch* y filtra los mensajes que traen `evse_limit_kw`; el valor se pasa como `maxPowerKw`. Hay que conectar los dos caminos a esa rama, en lugar del atributo de prueba que usan hoy.
