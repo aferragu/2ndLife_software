@@ -76,7 +76,14 @@ Un único nodo calcula el límite de potencia del cargador, `evse_limit_kw`, com
 
 ### R4 — Envío a EveMove
 
-Cuando cambia `evse_limit_kw`, lo envía a EveMove. Es la regla que ya existe; hay que conectarla a la salida de R3 en lugar del atributo que usa hoy (*nombre del atributo actual a confirmar*). Solo envía cuando el valor cambia.
+`evse_limit_kw` es cuánto puede consumir el cargador en cada momento. EveMove lo usa como `maxPowerKw`: es la potencia que el cargador ofrece al vehículo en la negociación OCPP, que no manejamos nosotros. Llega por dos caminos, armados en noviembre en un dispositivo de prueba:
+
+- **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. El identificador del cargador y el token son atributos de servidor (`charge_box_id`, `setec_token`), no van escritos en la regla.
+- **Dispositivo proxy** para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real: la regla copia el valor a un dispositivo aparte, que tiene solo ese atributo compartido. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lee el proxy con el token de acceso de ese dispositivo (API de dispositivos), que no vence y solo da acceso a él.
+
+Hay que conectar estos dos caminos a la salida de R3, en lugar del atributo de prueba que usan hoy.
+
+*A acordar con EveMove:* el `chargeBoxId` real y el token definitivo; cada cuánto consultan el proxy (por los límites del plan de ThingsBoard, del orden de 10 a 30 s); y qué hace el cargador si no puede leer el valor (mantener el último o bajar a un valor seguro). Esto último es importante: si se cae ThingsBoard, R1 no puede poner el cargador en modo seguro, así que la respuesta segura tiene que estar del lado de EveMove.
 
 ### R5 — Rampa de corriente de carga
 
@@ -168,5 +175,5 @@ Los dashboards actuales (carpeta `thingsboard/`) se reemplazan por estos.
 - Límite del cargador en operación normal (R3).
 - `temp_high_evse_limit_kw`.
 - Corte simultáneo de red e internet (R1).
-- Nombre del atributo que usa hoy la regla de EveMove (R4).
+- Con EveMove (R4): `chargeBoxId`, token, frecuencia de consulta y qué hace el cargador si no puede leer `maxPowerKw`.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
