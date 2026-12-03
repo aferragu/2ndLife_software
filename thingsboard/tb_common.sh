@@ -14,8 +14,33 @@ die() { echo "error: $*" >&2; exit 1; }
 tb_need_jwt() {
     if [ -z "${TB_JWT:-}" ]; then
         read -r -s -p "JWT de ThingsBoard: " TB_JWT; echo
+    else
+        echo "Usando el JWT de la variable TB_JWT."
     fi
+    # Accept it pasted with the "Bearer " prefix or with spaces around.
+    TB_JWT=$(printf '%s' "$TB_JWT" | tr -d '[:space:]')
+    TB_JWT=${TB_JWT#Bearer}
     [ -n "$TB_JWT" ] || die "falta el JWT"
+    # Check the expiry written in the token itself, to tell an expired token
+    # apart from a badly copied one.
+    local check
+    check=$(python3 - "$TB_JWT" <<'PY'
+import base64, json, sys, time
+parts = sys.argv[1].split(".")
+if len(parts) != 3:
+    print("Eso no es un JWT: tiene que tener tres partes separadas por puntos.")
+    sys.exit()
+try:
+    payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+except Exception:
+    print("El JWT no se puede leer: está mal copiado o incompleto.")
+    sys.exit()
+exp = payload.get("exp")
+if exp and exp < time.time():
+    print("El JWT venció a las %s." % time.strftime("%H:%M del %d/%m", time.localtime(exp)))
+PY
+)
+    [ -z "$check" ] || die "$check Copiá uno nuevo desde el perfil (Copy JWT token)."
 }
 
 # tb_api METHOD PATH [JSON]: prints the response body, fails on HTTP != 2xx.
@@ -31,7 +56,7 @@ tb_api() {
     out=${out%$'\n'*}
     case $code in
         2*) printf '%s' "$out" ;;
-        401) die "$method $path: HTTP 401, el JWT venció o está mal copiado" ;;
+        401) die "$method $path: HTTP 401, ThingsBoard rechazó el JWT. Si es de otro servidor (por ejemplo eu.thingsboard.cloud), definí TB_URL con la dirección que ves en el navegador. Ahora: $TB_URL" ;;
         *) die "$method $path: HTTP $code $out" ;;
     esac
 }
