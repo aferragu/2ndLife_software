@@ -162,8 +162,6 @@ El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en fl
 
 Deben cumplir `soc_min_pct < soc_min_offgrid_pct`.
 
-*Nombres anteriores* (hasta el 2026-12-02): `limit_power`, `safe_limit_power` y `safe_limit_power_offgrid`. Las claves en la flash del ESP32 no cambiaron, así que los valores guardados se conservan.
-
 ### 5.2 Térmicos
 
 | Key | Unidad | Default | Rango | Descripción |
