@@ -83,7 +83,7 @@ void test_every_register_fits_in_the_table() {
 
 void test_values_from_outputs_and_parameters() {
     healthy();
-    TEST_ASSERT_EQUAL(-350, value_of(reg::GRID_POWER_SETPOINT));  // -limit_power, 35 kW
+    TEST_ASSERT_EQUAL(-350, value_of(reg::GRID_POWER_SETPOINT));  // -grid_import_kw, 35 kW
     TEST_ASSERT_EQUAL(250, value_of(reg::MAX_CHARGE_CURRENT));    // 25 A
     TEST_ASSERT_EQUAL(810, value_of(reg::MAX_DISCHARGE_CURRENT)); // 81 A
     TEST_ASSERT_EQUAL(500, value_of(reg::BMS_SOC));               // 50.0 %
@@ -127,7 +127,7 @@ void test_only_changes_then_refresh_by_period() {
     TEST_ASSERT_EQUAL(-1, write_next(t, now, true, true));  // nothing changed
 
     // A new setpoint is written at once.
-    s.params.values[(size_t)ParamId::LimitPower] = 40;
+    s.params.values[(size_t)ParamId::GridImport] = 40;
     control_tick(s, now + 500);
     inverter_writes_update(t, s);
     const int sp = write_next(t, now + 500, true, false);

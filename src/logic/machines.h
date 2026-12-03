@@ -20,7 +20,7 @@ struct CloudMachine {
 };
 
 // Startup -> Connected: the shared attributes arrived (a response or an
-// update that includes limit_power). Connected -> NoCloud: MQTT down for more
+// update that includes grid_import_kw). Connected -> NoCloud: MQTT down for more
 // than cloud_timeout_ms. NoCloud -> Connected: reconnected and the attributes
 // were received again (the request made at each connection).
 void cloud_update(CloudMachine& m, const ControlInputs& in, const ControlConfig& cfg);

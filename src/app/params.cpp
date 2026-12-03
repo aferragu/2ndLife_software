@@ -11,9 +11,12 @@ namespace {
 // (Modbus captures of the manufacturer EMS).
 const ParamDef DEFS[PARAM_COUNT] = {
     // key                         storage   default   min       max        integer
-    {"limit_power",                "lim_p",   35,       0,        60,        false},
-    {"safe_limit_power",           "safe_p",  35,       0,        60,        false},
-    {"safe_limit_power_offgrid",   "safe_p_og", 25,     0,        60,        false},
+    // Storage keys keep the names of the former limit_power,
+    // safe_limit_power and safe_limit_power_offgrid, so values saved in
+    // flash survive the rename.
+    {"grid_import_kw",             "lim_p",   35,       0,        60,        false},
+    {"safe_ongrid_kw",             "safe_p",  35,       0,        60,        false},
+    {"safe_offgrid_kw",            "safe_p_og", 25,     0,        60,        false},
     {"charge_current_a",           "chg_a",   25,       0,        150,       false},
     {"inv_max_discharge_a",        "dis_a",   90,       0,        150,       false},
     // Power limits of the battery data block (6007, 6008). Fixed reference

@@ -15,9 +15,9 @@
 
 enum class ParamId : uint8_t {
     // Operation
-    LimitPower,
-    SafeLimitPower,
-    SafeLimitPowerOffgrid,
+    GridImport,
+    SafeOngrid,
+    SafeOffgrid,
     ChargeCurrentA,
     InvMaxDischargeA,
     BatMaxChargeKw,

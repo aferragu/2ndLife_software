@@ -150,7 +150,7 @@ Una tabla en `app/params.cpp` define cada atributo compartido de telemetria.md, 
 
 | Campo | Ejemplo |
 | --- | --- |
-| Key | `safe_limit_power` |
+| Key | `safe_ongrid_kw` |
 | Tipo | float |
 | Default | 35 |
 | Mínimo / máximo | 0 / 60 |

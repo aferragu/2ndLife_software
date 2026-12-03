@@ -79,7 +79,7 @@ Si hay que cambiar la variante, probar `INITR_GREENTAB` o `INITR_REDTAB` en `src
 - [ ] En *Client attributes* aparecen `sys_fw_version` (`bench-test`), `inv_fw_version` y los `*_ok` en `true`. La tabla muestra 10 por página: algunos quedan en la segunda.
 - [ ] Al agregar el atributo compartido `telemetry_period_ms` = 30000, el monitor muestra `parameter telemetry_period_ms: 20000 -> 30000` y la telemetría pasa a cada 30 s.
 - [ ] El token de prueba es el correcto: si el monitor muestra `connection failed (state 5)`, ThingsBoard lo rechaza.
-- [ ] Al poner `safe_limit_power` = 99, aparece `sys_config_rejected` = `safe_limit_power=99 (out of range)` y el monitor no muestra el cambio. Al mandar después un valor válido, `sys_config_rejected` queda vacío.
+- [ ] Al poner `safe_ongrid_kw` = 99, aparece `sys_config_rejected` = `safe_ongrid_kw=99 (out of range)` y el monitor no muestra el cambio. Al mandar después un valor válido, `sys_config_rejected` queda vacío.
 - [ ] El RPC `reset_protection` (desde un widget o la API) recibe `{"ok": false, "error": "protections not implemented yet"}`.
 - [ ] Cortando internet en el router, con el WiFi andando: el monitor sigue mostrando una línea cada 5 s (el lazo no se traba), `longest pass` no pasa de unos 4000 ms y no hay reinicios. Al volver internet, reconecta solo (reintentos a los 5, 10, 20 y cada 30 s).
 
@@ -138,7 +138,7 @@ Con todo verificado, el firmware (`pio run -e esp32 -t upload -t monitor`) muest
 | Fecha | Prueba | Resultado | Notas (valores anotados, problemas) |
 | --- | --- | --- | --- |
 | 2026-12-02 | `hil_dht_relay` | OK | DHT: 28 lecturas seguidas sin fallas, ~20,7 °C y 43 %. Relé: se prende y apaga con `f`; activo en alto (`HIGH` = encendido), como supone el firmware. La temperatura sube al calentar el sensor con la mano |
-| 2026-12-02 | `hil_mqtt` | OK, con pendientes | Conecta y publica la telemetría y los atributos de cliente. Atributos compartidos: `telemetry_period_ms` = 30000 se aplica; `safe_limit_power` = 99 se rechaza y queda en `sys_config_rejected`; con 30 se aplica y `sys_config_rejected` se vacía. Pendientes: el corte de internet con el WiFi andando, y el RPC (se prueba en la etapa 4, cuando haga algo) |
+| 2026-12-02 | `hil_mqtt` | OK, con pendientes | Conecta y publica la telemetría y los atributos de cliente. Atributos compartidos: `telemetry_period_ms` = 30000 se aplica; `safe_limit_power` (hoy `safe_ongrid_kw`) = 99 se rechaza y queda en `sys_config_rejected`; con 30 se aplica y `sys_config_rejected` se vacía. Pendientes: el corte de internet con el WiFi andando, y el RPC (se prueba en la etapa 4, cuando haga algo) |
 | 2026-12-02 | `hil_gas` | Falla | `response timed out` en todas las lecturas (la alarma no contesta). Causa: DE y RE mal conectados en el MAX485 del gas (lo mismo que en el del inversor); queda pendiente corregirlo y repetir la prueba |
 | 2026-12-02 | `hil_can` | OK, con pendientes | `MCP2515: ready`. Llegan los seis frames, unas 9 por segundo, con edad menor a 1 s; `requests` queda en 1 (un solo pedido alcanza); `overflows` 0. Hay otras ~9 tramas por segundo de IDs que el firmware no usa (`ignored`). El BMS responde con **dirección 0** (IDs 0x4210 a 0x4280 sin sumar nada). Valores en reposo: 346,5 V, SOC 99 %, SOH 100 %, celdas 3,829–3,857 V, 15–17 °C, estado *sleep*, pedido de balanceo activo, sin fallas, alarmas ni protecciones. Límites del BMS: corte de carga 373 V y de descarga 265 V; corriente máxima de carga 50 A y de descarga 81 A. `heartbeat` siempre en 0. Pendientes: el signo de la corriente cargando y descargando; comparar los valores con el software del BMS; 0 A se muestra como corriente positiva (+0,00004 A: el ESP32 fusiona la multiplicación por 0,1 y la resta del offset en coma flotante), a corregir aplicando el offset en enteros |
 | 2026-12-02 | `hil_inverter` | Falla, pendiente | Primero `response timed out` en todas las lecturas. Faltaba conectar un pin del MAX485: con eso algunas lecturas responden. DE y RE siguen sin puentear; se repite la prueba cuando estén puenteados. La configuración (pines 17/16/4, 115200 bps, dirección 1) es la misma de v1 |
@@ -161,7 +161,7 @@ El objetivo es confirmar que las lecturas reales llegan bien a la lógica, que y
   pio run -e esp32 -t upload -t monitor
   ```
 - **Dispositivo de ThingsBoard:** el firmware completo usa `TB_ACCESS_TOKEN`. Para el banco conviene que sea el **dispositivo de prueba**: poner su token también en `TB_ACCESS_TOKEN` mientras dure la prueba.
-- **Atributos compartidos:** en el dispositivo, **borrar** `limit_power` si existe (se agrega en el paso 2).
+- **Atributos compartidos:** en el dispositivo, **borrar** `grid_import_kw` si existe (se agrega en el paso 2).
 - **Equipos:** BMS por CAN, DHT y relé de ventiladores. El inversor y la alarma de gas, si ya tienen DE y RE puenteados.
 - **Inversor:** no puede haber otro EMS en el mismo bus RS485 (un solo maestro Modbus). Si el inversor está encendido y tenía configurado el timeout de EMS, se va a apagar a los 30 s porque nadie le escribe: es esperable.
 - **RPC:** para mandar `reset_protection` hace falta un dashboard con el widget *RPC debug terminal* (en *Control widgets*) apuntando al dispositivo. Ahí se escribe `reset_protection {"target":"thermal"}` y se ve la respuesta.
@@ -190,13 +190,13 @@ Cada 10 s el monitor muestra un bloque. Las líneas del control son estas:
 
 ## E2. Modo seguro al arrancar
 
-Sin `limit_power` en el dispositivo:
+Sin `grid_import_kw` en el dispositivo:
 
 - [ ] `cloud STARTUP (safe mode 1)` aunque MQTT esté conectado.
-- [ ] `353 = -35.0 kW` (`safe_limit_power`).
+- [ ] `353 = -35.0 kW` (`safe_ongrid_kw`).
 - [ ] En ThingsBoard, `sys_safe_mode = true`.
 
-Agregar el atributo compartido `limit_power` = 40 (Integer o Double). En el ciclo siguiente:
+Agregar el atributo compartido `grid_import_kw` = 40 (Integer o Double). En el ciclo siguiente:
 
 - [ ] `cloud CONNECTED (safe mode 0)`.
 - [ ] `353 = -40.0 kW`.
@@ -209,7 +209,7 @@ Con el BMS válido (`bms invalid 0`):
 - [ ] `764 charge` = el menor entre `charge_current_a` (25) y la corriente máxima de carga del BMS (50 en la parte 1): **25 A**.
 - [ ] `763 discharge` = el menor entre `inv_max_discharge_a` (90) y la máxima de descarga del BMS (81): **81 A**.
 - [ ] Cambiar `charge_current_a` a 10: `764 charge 10.0 A`.
-- [ ] Cambiar `limit_power` a 30: `353 = -30.0 kW`. Volverlo a 40.
+- [ ] Cambiar `grid_import_kw` a 30: `353 = -30.0 kW`. Volverlo a 40.
 
 ## E4. Pérdida de ThingsBoard
 
@@ -291,7 +291,7 @@ La prueba va de menos a más: primero sin escribir (F1), después escribiendo si
 - **DE y RE puenteados** en el MAX485 del inversor, y `hil_inverter` respondiendo (parte 1, prueba 6).
 - **Sin vehículo ni cargador** conectados, salvo donde se indica.
 - **Alguien junto al inversor** con acceso a su seccionador, por si hay que cortarlo a mano.
-- **Dispositivo de prueba** de ThingsBoard en `TB_ACCESS_TOKEN`, con `limit_power` = 40 y los demás atributos compartidos en sus valores por defecto (los umbrales de temperatura, sobre todo).
+- **Dispositivo de prueba** de ThingsBoard en `TB_ACCESS_TOKEN`, con `grid_import_kw` = 40 y los demás atributos compartidos en sus valores por defecto (los umbrales de temperatura, sobre todo).
 
 ## Cómo leer el resumen
 
@@ -346,12 +346,12 @@ Si la batería está llena (SOC 99 %), el BMS puede no aceptar carga: anotarlo y
 
 ## F4. Descarga (si hay alguna carga en el sitio)
 
-- [ ] Con una carga de unos pocos kW y `limit_power` = 0 (setpoint 0: no tomar nada de la red), la batería entrega lo que consume la carga: `battery DESCARGANDO`, corriente **negativa**, y la potencia de red (`grid` en la línea de mediciones) cerca de 0.
-- [ ] Volver `limit_power` a 40.
+- [ ] Con una carga de unos pocos kW y `grid_import_kw` = 0 (setpoint 0: no tomar nada de la red), la batería entrega lo que consume la carga: `battery DESCARGANDO`, corriente **negativa**, y la potencia de red (`grid` en la línea de mediciones) cerca de 0.
+- [ ] Volver `grid_import_kw` a 40.
 
 ## F5. Modo seguro
 
-- [ ] Apagar el WiFi más de 30 s: `cloud NO_CLOUD`, y el setpoint pasa a **−35 kW** (`safe_limit_power`). El inversor sigue funcionando.
+- [ ] Apagar el WiFi más de 30 s: `cloud NO_CLOUD`, y el setpoint pasa a **−35 kW** (`safe_ongrid_kw`). El inversor sigue funcionando.
 - [ ] Volver a prender el WiFi: al llegar los atributos, el setpoint vuelve a −40 kW.
 
 ## F6. Apagado por protección y rearme

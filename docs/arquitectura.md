@@ -29,7 +29,7 @@ flowchart LR
 
 | Función | Dónde | Notas |
 | --- | --- | --- |
-| Estrategia de operación: potencia tomada de la red (`limit_power`) | ThingsBoard | Típicamente 40 kW |
+| Estrategia de operación: potencia tomada de la red (`grid_import_kw`) | ThingsBoard | Típicamente 40 kW |
 | Corriente de carga de la batería (rampa por tensión de celda, ex-CCCV) | ThingsBoard | El ESP32 satura al máximo que permite el BMS |
 | Potencia permitida al cargador | ThingsBoard → EveMove | Cadena de reglas existente |
 | Pasamanos BMS → inversor (registros 6000) | ESP32 | El inversor exige el dato cada pocos segundos |
@@ -42,9 +42,9 @@ flowchart LR
 
 ## 3. Decisiones
 
-### 3.1 `limit_power`: potencia tomada de la red
+### 3.1 `grid_import_kw`: potencia tomada de la red
 
-`limit_power` fija cuánta potencia toma el inversor de la red; el ESP32 lo escribe en el registro 353 con signo negativo (negativo = importar de la red, verificado en el equipo). Si el cargador consume más que `limit_power`, la diferencia la aporta la batería; si consume menos, el excedente carga la batería.
+`grid_import_kw` fija cuánta potencia toma el inversor de la red; el ESP32 lo escribe en el registro 353 con signo negativo (negativo = importar de la red, verificado en el equipo). Si el cargador consume más que `grid_import_kw`, la diferencia la aporta la batería; si consume menos, el excedente carga la batería.
 
 El valor lo define ThingsBoard; el valor de operación típico es 40 kW. Al encender, el ESP32 arranca con la **potencia segura** (sección 3.2), porque hasta que ThingsBoard responde también está en lazo abierto, y la reemplaza con el valor que lee de ThingsBoard en la primera pasada. Arrancar con un valor bajo sería peligroso: si el ESP32 se reinicia con un vehículo cargando, la demanda caería sobre la batería.
 
@@ -53,12 +53,12 @@ El valor lo define ThingsBoard; el valor de operación típico es 40 kW. Al ence
 Sin conexión, el ESP32 no sabe cuánto consume el cargador ni puede coordinar con EveMove: está en lazo abierto. La regla es que **el vehículo se alimente de la red, no de la batería**:
 
 - **ThingsBoard** detecta que el ESP32 dejó de reportar (por `lastActivityTime` del dispositivo) y le pide a EveMove que el cargador no consuma más que la potencia segura.
-- **El ESP32** asume que eso va a ocurrir y fija `limit_power` en la misma potencia segura, para que todo lo que consuma el vehículo venga de la red.
+- **El ESP32** asume que eso va a ocurrir y fija `grid_import_kw` en la misma potencia segura, para que todo lo que consuma el vehículo venga de la red.
 - Al reconectarse, el ESP32 vuelve a leer los atributos y ThingsBoard retoma el control.
 
-**No** se pasa `limit_power` a 0 al perder la conexión: con un vehículo cargando, toda la demanda caería sobre la batería y dispararía alguna protección.
+**No** se pasa `grid_import_kw` a 0 al perder la conexión: con un vehículo cargando, toda la demanda caería sobre la batería y dispararía alguna protección.
 
-Esta potencia segura aplica cuando hay red (para el caso sin red, ver sección 3.4). Tiene que ser la misma en los dos lados. Se define como atributo compartido `safe_limit_power`: ThingsBoard la usa en la regla que le habla a EveMove, y el ESP32 la guarda en flash al recibirla, para tenerla disponible aunque arranque sin conexión. Valor: **35 kW**, que es también el default del firmware. Al perder la conexión, la potencia tomada de la red baja de 40 a 35 kW, y ThingsBoard le pide a EveMove que el cargador no supere esos 35 kW.
+Esta potencia segura aplica cuando hay red (para el caso sin red, ver sección 3.4). Tiene que ser la misma en los dos lados. Se define como atributo compartido `safe_ongrid_kw`: ThingsBoard la usa en la regla que le habla a EveMove, y el ESP32 la guarda en flash al recibirla, para tenerla disponible aunque arranque sin conexión. Valor: **35 kW**, que es también el default del firmware. Al perder la conexión, la potencia tomada de la red baja de 40 a 35 kW, y ThingsBoard le pide a EveMove que el cargador no supere esos 35 kW.
 
 ### 3.3 Corriente de carga de la batería
 
@@ -68,7 +68,7 @@ La rampa de corriente en función de la tensión de celda (parámetros `V1`, `V2
 
 La falta de red la detecta el ESP32 (registro 52, bit 13) y el pase a isla ocurre sin intervención de ThingsBoard. El ESP32 lo reporta con el atributo de cliente `off_grid`. En isla, la batería es la única fuente: la protección de la batería (límites de descarga, reserva de SOC) tiene prioridad sobre la potencia del cargador.
 
-Sin red, toda la potencia del cargador sale de la batería, así que el valor seguro es otro: **`safe_limit_power_offgrid`**, atributo compartido, con valor **25 kW**. Cuando el sistema está en isla, ThingsBoard le pide a EveMove que el cargador no consuma más que ese valor. Se confía en que el cargador baje a tiempo; el comportamiento real hay que verificarlo en el equipo.
+Sin red, toda la potencia del cargador sale de la batería, así que el valor seguro es otro: **`safe_offgrid_kw`**, atributo compartido, con valor **25 kW**. Cuando el sistema está en isla, ThingsBoard le pide a EveMove que el cargador no consuma más que ese valor. Se confía en que el cargador baje a tiempo; el comportamiento real hay que verificarlo en el equipo.
 
 **SOC bajo en isla.** Cuando en isla el SOC baja de `soc_min_offgrid_pct` (**15 %**), la batería ya no alcanza para sostener otra carga. El ESP32 apaga el inversor (651) de forma limpia: como el cargador no tiene bypass, se queda sin alimentación, EveMove detecta el cargador apagado y lo saca de la app para que no lleguen más vehículos. Al volver la red, el inversor se enciende de nuevo. Este umbral es más alto que el piso general de 10 % (sección 4.2) para dejar margen.
 
@@ -78,7 +78,7 @@ Es habitual que el corte de red también corte internet. En ese caso ThingsBoard
 
 **A verificar en el equipo:** si el cargador reduce su consumo a tiempo al pasar a isla, y qué hace el inversor si el cargador pide más de lo que permite la batería (si limita o si se dispara).
 
-**A decidir en la regla de ThingsBoard:** si la red e internet se cortan a la vez, el ESP32 probablemente no llegue a publicar `off_grid`. El último estado que ve ThingsBoard es "con red", y la regla de inactividad pediría `safe_limit_power` en lugar de `safe_limit_power_offgrid`. El límite local de descarga en isla (sección 4.2) acota el daño mientras tanto.
+**A decidir en la regla de ThingsBoard:** si la red e internet se cortan a la vez, el ESP32 probablemente no llegue a publicar `off_grid`. El último estado que ve ThingsBoard es "con red", y la regla de inactividad pediría `safe_ongrid_kw` en lugar de `safe_offgrid_kw`. El límite local de descarga en isla (sección 4.2) acota el daño mientras tanto.
 
 ## 4. Capa de seguridad local
 
@@ -102,8 +102,8 @@ Protecciones que el ESP32 ejecuta por su cuenta, sin esperar a ThingsBoard. Las 
 | Sensor de gas sin respuesta | 3 lecturas fallidas seguidas | Reportar falla del sensor y seguir: la lectura nunca bloquea el resto del sistema | Automático |
 | BMS inválido | Sin frames completos durante más de `bms_timeout_ms` (5 s), o sin dato desde el arranque | Corrientes de carga y descarga a 0 (registros 763, 764, 6005 y 6006): la batería no entrega y el cargador se alimenta de la red | Automático, al volver un dato válido |
 | DHT caído | 3 lecturas inválidas seguidas | Controlar solo con la temperatura de celda, ventiladores ON preventivo, reportar | Automático |
-| Sin ThingsBoard | MQTT caído durante más de `cloud_timeout_ms` (30 s) | `limit_power = safe_limit_power` (3.2) | Al reconectar y releer atributos |
-| Isla | Registro 52, bit 13 = 0 | Límite local de descarga en el registro 763: `safe_limit_power_offgrid / V_pack`. Protege la batería aunque el cargador no baje a tiempo y aunque no haya internet | Al volver la red |
+| Sin ThingsBoard | MQTT caído durante más de `cloud_timeout_ms` (30 s) | `grid_import_kw = safe_ongrid_kw` (3.2) | Al reconectar y releer atributos |
+| Isla | Registro 52, bit 13 = 0 | Límite local de descarga en el registro 763: `safe_offgrid_kw / V_pack`. Protege la batería aunque el cargador no baje a tiempo y aunque no haya internet | Al volver la red |
 | SOC bajo en isla | En isla, SOC por debajo de `soc_min_offgrid_pct` (15 %) | Apagar el inversor (651): el cargador se apaga y EveMove lo saca de la app (3.4) | Al volver la red |
 | SOC mínimo | SOC por debajo de `soc_min_pct` (10 %) | Descarga a 0 | Por encima de `soc_min_pct` + 5 puntos (15 %). La histéresis evita que la descarga se corte y se libere repetidamente alrededor del 10 %. Los 5 puntos están prácticamente decididos; *a confirmar con Sebastián* |
 | Sin comunicación con el inversor | `sensor_fail_count` (3) fallas de lectura seguidas | Reportar `inv_comm_ok = false`, separado de `off_grid` | Automático |

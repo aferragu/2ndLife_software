@@ -145,9 +145,9 @@ void publish_attributes(uint32_t now) {
 
 void handle_shared_attributes(JsonObject obj) {
     // The control leaves safe mode only with the configuration from
-    // ThingsBoard: a message (response or update) that includes limit_power
+    // ThingsBoard: a message (response or update) that includes grid_import_kw
     // (estados.md, 2.1).
-    if (!obj["limit_power"].isNull()) state->cloud.config_messages++;
+    if (!obj["grid_import_kw"].isNull()) state->cloud.config_messages++;
 
     constexpr size_t MAX_ATTRS = PARAM_COUNT + 16;
     SharedAttribute attrs[MAX_ATTRS];

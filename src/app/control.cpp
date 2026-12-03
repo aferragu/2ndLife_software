@@ -6,9 +6,9 @@
 ControlConfig control_config(const SystemState& s) {
     const Params& p = s.params;
     ControlConfig c;
-    c.limit_power_kw = p.get(ParamId::LimitPower);
-    c.safe_limit_power_kw = p.get(ParamId::SafeLimitPower);
-    c.safe_limit_power_offgrid_kw = p.get(ParamId::SafeLimitPowerOffgrid);
+    c.grid_import_kw = p.get(ParamId::GridImport);
+    c.safe_ongrid_kw = p.get(ParamId::SafeOngrid);
+    c.safe_offgrid_kw = p.get(ParamId::SafeOffgrid);
     c.charge_current_a = p.get(ParamId::ChargeCurrentA);
     c.inv_max_discharge_a = p.get(ParamId::InvMaxDischargeA);
     c.soc_min_pct = p.get(ParamId::SocMinPct);

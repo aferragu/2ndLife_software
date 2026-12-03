@@ -103,7 +103,7 @@ Se publican cuando cambian, y todos juntos al conectar.
 | Key | Tipo | Descripción |
 | --- | --- | --- |
 | `off_grid` | bool | No hay red (reg. 52, bit 13); el sistema opera en isla |
-| `sys_safe_mode` | bool | El ESP32 está aplicando `safe_limit_power` porque perdió ThingsBoard o recién arrancó |
+| `sys_safe_mode` | bool | El ESP32 está aplicando `safe_ongrid_kw` porque perdió ThingsBoard o recién arrancó |
 | `sys_thermal_state` | texto | `MONITOR` o `COOLING` |
 | `sys_config_rejected` | texto | Último atributo compartido rechazado por estar fuera de rango o ser incoherente: key y valor recibido |
 | `bat_state` | texto | `OFFLINE`, `CARGANDO`, `DESCARGANDO` o `STANDBY` (estados.md, 2.5) |
@@ -137,9 +137,11 @@ El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en fl
 
 | Key | Unidad | Default | Rango | Descripción |
 | --- | --- | --- | --- | --- |
-| `limit_power` | kW | = `safe_limit_power` | 0–60 | Potencia máxima tomada de la red (reg. 353, con signo negativo). Valor de operación típico: 40 kW |
-| `safe_limit_power` | kW | 35 | 0–60 | Potencia segura con red, usada sin conexión y al arrancar |
-| `safe_limit_power_offgrid` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
+| `grid_import_kw` | kW | = `safe_ongrid_kw` | 0–60 | Objetivo de potencia tomada de la red (reg. 353, con signo negativo). No es un tope: si el cargador consume menos, el excedente carga la batería. Valor de operación típico: 40 kW |
+| `safe_ongrid_kw` | kW | 35 | 0–60 | Potencia segura con red. Es a la vez el objetivo de red del ESP32 sin conexión o al arrancar, y el tope del cargador cuando ThingsBoard pierde al ESP32 o EveMove pierde a ThingsBoard |
+| `safe_offgrid_kw` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
+
+*Nombres anteriores* (hasta el 2026-12-02): `limit_power`, `safe_limit_power` y `safe_limit_power_offgrid`. Las claves en la flash del ESP32 no cambiaron, así que los valores guardados se conservan.
 | `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard (rampa R5, con máximo `I_MAX`). El ESP32 la satura con `bms_max_charge_a`. El default de 25 A lo dio Sebastián: es el valor hasta que ThingsBoard mande el primero, y el máximo de la rampa |
 | `inv_max_discharge_a` | A | 90 | 0–150 | Tope general de corriente de descarga |
 | `bat_max_charge_kw` | kW | 50 | 5–60 | Límite de potencia de carga del bloque de batería (registro 6007). Valor de referencia del pack, *a confirmar con Sebastián*: el control se hace por corriente y este límite solo actúa como respaldo |

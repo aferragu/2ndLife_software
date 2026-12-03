@@ -143,18 +143,18 @@ void test_shared_attributes_rejected_are_reported() {
     Params p = params_defaults();
     char rejected[128];
     const SharedAttribute attrs[] = {
-        {"limit_power", 40, "40"},
-        {"safe_limit_power", 99, "99"},      // out of range
+        {"grid_import_kw", 40, "40"},
+        {"safe_ongrid_kw", 99, "99"},      // out of range
         {"cool_on_c", 25, "25"},             // below cool_off_c (30): inconsistent
         {"V1", 3.2, "3.2"},                  // old key: ignored, not reported
         {"soc_min_pct", NAN, "\"abc\""},     // not a number
     };
     const size_t applied = shared_attributes_apply(p, attrs, 5, rejected, sizeof(rejected));
     TEST_ASSERT_EQUAL(1, applied);
-    TEST_ASSERT_EQUAL_FLOAT(40, p.get(ParamId::LimitPower));
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeLimitPower));
+    TEST_ASSERT_EQUAL_FLOAT(40, p.get(ParamId::GridImport));
+    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeOngrid));
     TEST_ASSERT_EQUAL_STRING(
-        "safe_limit_power=99 (out of range); cool_on_c=25 (inconsistent); "
+        "safe_ongrid_kw=99 (out of range); cool_on_c=25 (inconsistent); "
         "soc_min_pct=\"abc\" (out of range)",
         rejected);
 }
@@ -163,11 +163,11 @@ void test_shared_attributes_rejected_text_truncated() {
     Params p = params_defaults();
     char rejected[40];
     const SharedAttribute attrs[] = {
-        {"safe_limit_power", 99, "99"},
-        {"limit_power", 99, "99"},
+        {"safe_ongrid_kw", 99, "99"},
+        {"grid_import_kw", 99, "99"},
     };
     shared_attributes_apply(p, attrs, 2, rejected, sizeof(rejected));
-    TEST_ASSERT_EQUAL_STRING("safe_limit_power=99 (out of range)", rejected);
+    TEST_ASSERT_EQUAL_STRING("safe_ongrid_kw=99 (out of range)", rejected);
 }
 
 void test_shared_attributes_none_rejected() {

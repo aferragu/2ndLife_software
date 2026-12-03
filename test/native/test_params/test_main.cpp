@@ -32,9 +32,9 @@ void test_storage_keys_fit_nvs_and_are_unique() {
 
 void test_agreed_values() {
     const Params p = params_defaults();
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeLimitPower));
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::LimitPower));  // starts at the safe value
-    TEST_ASSERT_EQUAL_FLOAT(25, p.get(ParamId::SafeLimitPowerOffgrid));
+    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeOngrid));
+    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::GridImport));  // starts at the safe value
+    TEST_ASSERT_EQUAL_FLOAT(25, p.get(ParamId::SafeOffgrid));
     TEST_ASSERT_EQUAL_FLOAT(25, p.get(ParamId::ChargeCurrentA));
     TEST_ASSERT_EQUAL_FLOAT(10, p.get(ParamId::SocMinPct));
     TEST_ASSERT_EQUAL_FLOAT(15, p.get(ParamId::SocMinOffgridPct));
@@ -57,26 +57,26 @@ void test_inverter_configuration_matches_original_ems() {
 
 void test_find() {
     ParamId id;
-    TEST_ASSERT_TRUE(params_find("safe_limit_power_offgrid", &id));
-    TEST_ASSERT_EQUAL((int)ParamId::SafeLimitPowerOffgrid, (int)id);
+    TEST_ASSERT_TRUE(params_find("safe_offgrid_kw", &id));
+    TEST_ASSERT_EQUAL((int)ParamId::SafeOffgrid, (int)id);
     TEST_ASSERT_FALSE(params_find("V1", &id));
 }
 
 void test_valid_update_is_applied() {
     Params p = params_defaults();
-    ParamUpdate u[] = {{"limit_power", 40}};
+    ParamUpdate u[] = {{"grid_import_kw", 40}};
     TEST_ASSERT_EQUAL(1, params_apply(p, u, 1));
     TEST_ASSERT_EQUAL((int)ParamStatus::Ok, (int)u[0].status);
-    TEST_ASSERT_EQUAL_FLOAT(40, p.get(ParamId::LimitPower));
+    TEST_ASSERT_EQUAL_FLOAT(40, p.get(ParamId::GridImport));
 }
 
 void test_out_of_range_and_nan_are_rejected() {
     Params p = params_defaults();
-    ParamUpdate u[] = {{"limit_power", 400}, {"safe_limit_power", -1}, {"charge_current_a", NAN}};
+    ParamUpdate u[] = {{"grid_import_kw", 400}, {"safe_ongrid_kw", -1}, {"charge_current_a", NAN}};
     TEST_ASSERT_EQUAL(0, params_apply(p, u, 3));
     for (auto& x : u) TEST_ASSERT_EQUAL((int)ParamStatus::OutOfRange, (int)x.status);
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::LimitPower));
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeLimitPower));
+    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::GridImport));
+    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeOngrid));
     TEST_ASSERT_EQUAL_FLOAT(25, p.get(ParamId::ChargeCurrentA));
 }
 
@@ -89,20 +89,20 @@ void test_integer_parameter_rejects_decimals() {
 
 void test_unknown_keys_are_ignored_without_blocking_others() {
     Params p = params_defaults();
-    ParamUpdate u[] = {{"V1", 3.3}, {"limit_power", 30}};
+    ParamUpdate u[] = {{"V1", 3.3}, {"grid_import_kw", 30}};
     TEST_ASSERT_EQUAL(1, params_apply(p, u, 2));
     TEST_ASSERT_EQUAL((int)ParamStatus::UnknownKey, (int)u[0].status);
-    TEST_ASSERT_EQUAL_FLOAT(30, p.get(ParamId::LimitPower));
+    TEST_ASSERT_EQUAL_FLOAT(30, p.get(ParamId::GridImport));
 }
 
 void test_inconsistent_update_is_rejected_and_others_kept() {
     Params p = params_defaults();  // cool_off 30 < cool_on 35
-    ParamUpdate u[] = {{"cool_off_c", 40}, {"limit_power", 30}};
+    ParamUpdate u[] = {{"cool_off_c", 40}, {"grid_import_kw", 30}};
     TEST_ASSERT_EQUAL(1, params_apply(p, u, 2));
     TEST_ASSERT_EQUAL((int)ParamStatus::Inconsistent, (int)u[0].status);
     TEST_ASSERT_EQUAL((int)ParamStatus::Ok, (int)u[1].status);
     TEST_ASSERT_EQUAL_FLOAT(30, p.get(ParamId::CoolOffC));
-    TEST_ASSERT_EQUAL_FLOAT(30, p.get(ParamId::LimitPower));
+    TEST_ASSERT_EQUAL_FLOAT(30, p.get(ParamId::GridImport));
     TEST_ASSERT_TRUE(params_consistent(p));
 }
 

@@ -23,18 +23,18 @@ Ninguna otra parte del firmware escribe registros del inversor ni relés.
 ```mermaid
 stateDiagram-v2
     [*] --> ARRANQUE
-    ARRANQUE --> CONECTADO: atributos compartidos recibidos (con limit_power)
+    ARRANQUE --> CONECTADO: atributos compartidos recibidos (con grid_import_kw)
     CONECTADO --> SIN_NUBE: MQTT caído más de cloud_timeout_ms
     SIN_NUBE --> CONECTADO: reconecta y relee atributos
 ```
 
 | Estado | Comportamiento |
 | --- | --- |
-| ARRANQUE | Modo seguro: usa los valores guardados en flash y `safe_limit_power` |
+| ARRANQUE | Modo seguro: usa los valores guardados en flash y `safe_ongrid_kw` |
 | CONECTADO | Aplica lo que manda ThingsBoard, saturado por las protecciones |
-| SIN_NUBE | Modo seguro: `safe_limit_power` y el último `charge_current_a` recibido |
+| SIN_NUBE | Modo seguro: `safe_ongrid_kw` y el último `charge_current_a` recibido |
 
-ARRANQUE y SIN_NUBE se reportan con `sys_safe_mode = true`. Para salir de ARRANQUE no alcanza con conectar: tienen que llegar los atributos compartidos con al menos `limit_power`, en la respuesta al pedido que se hace al conectar o en una actualización posterior. Sirve de chequeo de que la plataforma está bien configurada; un dispositivo sin atributos cargados se queda en modo seguro.
+ARRANQUE y SIN_NUBE se reportan con `sys_safe_mode = true`. Para salir de ARRANQUE no alcanza con conectar: tienen que llegar los atributos compartidos con al menos `grid_import_kw`, en la respuesta al pedido que se hace al conectar o en una actualización posterior. Sirve de chequeo de que la plataforma está bien configurada; un dispositivo sin atributos cargados se queda en modo seguro.
 
 ### 2.2 B — Red
 
@@ -95,7 +95,7 @@ Desde cualquier estado se pasa a OFFLINE si el dato del BMS es inválido o el BM
 | DESCARGANDO | Corriente de descarga por encima de `bat_idle_current_a` |
 | STANDBY | Ni una ni otra |
 
-Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `limit_power` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (2 A). Convención de signo: corriente positiva es carga (*a verificar en el banco* con la batería cargando y descargando).
+Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `grid_import_kw` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (2 A). Convención de signo: corriente positiva es carga (*a verificar en el banco* con la batería cargando y descargando).
 
 ## 3. Resolvedor
 
@@ -104,9 +104,9 @@ En cada ciclo de control calcula estas salidas, cada una con sus reglas evaluada
 | Salida | Reglas |
 | --- | --- |
 | Encendido del inversor (650 / 651) | 1. Protección de apagado activa → apagar (651). 2. Si no → encender (650) |
-| Setpoint de red (353) | 1. ISLA → 0. 2. ARRANQUE o SIN_NUBE → −`safe_limit_power`. 3. CONECTADO → −`limit_power` |
+| Setpoint de red (353) | 1. ISLA → 0. 2. ARRANQUE o SIN_NUBE → −`safe_ongrid_kw`. 3. CONECTADO → −`grid_import_kw` |
 | Corriente de carga (764) | 1. BMS inválido → 0. 2. Si no → mín(`charge_current_a`, `bms_max_charge_a`) |
-| Corriente de descarga (763) | 1. BMS inválido o SOC mínimo → 0. 2. ISLA → mín(`inv_max_discharge_a`, `bms_max_discharge_a`, `safe_limit_power_offgrid` / `bms_voltage_v`). 3. Si no → mín(`inv_max_discharge_a`, `bms_max_discharge_a`) |
+| Corriente de descarga (763) | 1. BMS inválido o SOC mínimo → 0. 2. ISLA → mín(`inv_max_discharge_a`, `bms_max_discharge_a`, `safe_offgrid_kw` / `bms_voltage_v`). 3. Si no → mín(`inv_max_discharge_a`, `bms_max_discharge_a`) |
 | Pasamanos BMS → inversor (6000s) | 1. BMS válido → escribir los valores del BMS. 2. BMS inválido → escribir los últimos SOC y tensión válidos, con corrientes en 0 (ver 4.1). En ambos casos, 6007 y 6008 (límites de potencia) se escriben siempre con `bat_max_charge_kw` y `bat_max_discharge_kw`: son valores fijos de referencia del pack que solo actúan como respaldo, porque el control se hace por corriente. Se refrescan como el resto del bloque, para que no quede un valor remanente en el inversor |
 | Ventiladores | 1. Gas o temperatura crítica → ON. 2. DHT caído → ON. 3. Si no → lo que diga la máquina térmica |
 | Placas calefactoras | Siempre OFF (sin heating por ahora) |

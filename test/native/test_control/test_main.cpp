@@ -69,7 +69,7 @@ const Protections& prot() { return s.control.protections; }
 
 void test_normal_operation() {
     healthy();
-    s.params.values[(size_t)ParamId::LimitPower] = 40;
+    s.params.values[(size_t)ParamId::GridImport] = 40;
     run(1000);
     TEST_ASSERT_EQUAL((int)CloudMode::Connected, (int)s.control.cloud.state);
     TEST_ASSERT_EQUAL((int)GridState::OnGrid, (int)s.control.grid.state);
@@ -93,11 +93,11 @@ void test_charge_limited_by_bms() {
 
 void test_startup_safe_mode_until_attributes() {
     healthy();
-    s.params.values[(size_t)ParamId::LimitPower] = 40;
+    s.params.values[(size_t)ParamId::GridImport] = 40;
     s.cloud.config_messages = 0;  // connected, but no attributes yet
     run(5000);
     TEST_ASSERT_EQUAL((int)CloudMode::Startup, (int)s.control.cloud.state);
-    TEST_ASSERT_EQUAL_FLOAT(-35, out().grid_setpoint_kw);  // safe_limit_power
+    TEST_ASSERT_EQUAL_FLOAT(-35, out().grid_setpoint_kw);  // safe_ongrid_kw
     s.cloud.config_messages = 1;
     run(1000);
     TEST_ASSERT_EQUAL_FLOAT(-40, out().grid_setpoint_kw);
@@ -105,7 +105,7 @@ void test_startup_safe_mode_until_attributes() {
 
 void test_cloud_lost_and_back() {
     healthy();
-    s.params.values[(size_t)ParamId::LimitPower] = 40;
+    s.params.values[(size_t)ParamId::GridImport] = 40;
     run(1000);
     s.cloud.connected = false;
     run(30000);  // cloud_timeout_ms 30 s: not yet
@@ -141,7 +141,7 @@ void test_island_limits_discharge() {
     run(1000);  // first reading: no confirmation time
     TEST_ASSERT_EQUAL((int)GridState::Island, (int)s.control.grid.state);
     TEST_ASSERT_EQUAL_FLOAT(0, out().grid_setpoint_kw);
-    // safe_limit_power_offgrid 25 kW / 350 V = 71.4 A, below BMS 81 A
+    // safe_offgrid_kw 25 kW / 350 V = 71.4 A, below BMS 81 A
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 71.4f, out().max_discharge_a);
     TEST_ASSERT_TRUE(out().inverter_on);
 }
