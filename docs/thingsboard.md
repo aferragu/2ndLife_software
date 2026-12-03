@@ -26,8 +26,8 @@ Parámetros que solo usan las reglas; el ESP32 no los ve.
 | `charge_current_deadband_a` | 1 A | Cambio mínimo de `charge_current_a` para reenviarlo al ESP32 (R5) |
 | `evse_max_kw` | 60 kW | Potencia máxima del cargador (R3) |
 | `evemove_api_url` | dada por EveMove | URL de la API de EveMove a la que R4 hace el POST. Así cambiar de ambiente (desarrollo, producción) no requiere tocar la regla |
-| `charge_box_id` | dado por EveMove | Identificador del cargador en la API de EveMove (R4). Fijo para la etapa de desarrollo |
-| `setec_token` | dado por EveMove | Token de la API de EveMove (R4). Fijo para la etapa de desarrollo |
+| `evemove_charge_box_id` | dado por EveMove | Identificador del cargador en la API de EveMove (R4). Fijo para la etapa de desarrollo |
+| `evemove_charge_box_token` | dado por EveMove | Token de la API de EveMove (R4). Fijo para la etapa de desarrollo |
 
 ThingsBoard mantiene además, automáticamente, `active`, `lastActivityTime` e `inactivityAlarmTime`.
 
@@ -152,7 +152,7 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95
 
 El valor llega a EveMove por dos caminos, armados en noviembre en un dispositivo de prueba:
 
-- **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. La URL, el identificador del cargador y el token son atributos de servidor del dispositivo (`evemove_api_url`, `charge_box_id`, `setec_token`, sección 2.1), no van escritos en la regla: un nodo *Originator attributes* los trae a los metadatos del mensaje, y el nodo REST los toma de ahí (el campo de URL acepta `${clave}` para metadatos y `$[clave]` para datos del mensaje). EveMove no tiene acceso a este dispositivo, así que no los ve.
+- **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el encabezado `Authorization: Bearer …`. La URL, el identificador del cargador y el token son atributos de servidor del dispositivo (`evemove_api_url`, `evemove_charge_box_id`, `evemove_charge_box_token`, sección 2.1), no van escritos en la regla: un nodo *Originator attributes* los trae a los metadatos del mensaje, y el nodo REST los toma de ahí (el campo de URL acepta `${clave}` para metadatos y `$[clave]` para datos del mensaje). EveMove no tiene acceso a este dispositivo, así que no los ve.
 - **Dispositivo proxy** `EVEmove_PowerLimit_Public`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa (ya existe con ese nombre). La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
 
 **Disparo.** Cada vez que R3 cambia `evse_limit_kw`, ThingsBoard manda a la cadena del dispositivo un mensaje de atributos actualizados (*Attributes Updated*, ámbito de servidor) con ese valor. La rama de R4 sale de esa salida del *Message Type Switch* y filtra los mensajes que traen `evse_limit_kw`; el valor se pasa como `maxPowerKw`. Hay que conectar los dos caminos a esa rama, en lugar del atributo de prueba que usan hoy.

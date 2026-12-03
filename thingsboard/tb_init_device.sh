@@ -49,14 +49,14 @@ tb_api POST "/api/plugins/telemetry/DEVICE/$DEV/attributes/SERVER_SCOPE" "$SERVE
 echo "  atributos de servidor: inactivityTimeout, V1, V2, I_MAX, I_MIN, charge_current_deadband_a, evse_max_kw"
 
 read -r -p "URL de la API de EveMove, evemove_api_url (Enter para no cambiarla): " URL
-read -r -s -p "charge_box_id de EveMove (Enter para no cambiarlo): " BOX; echo
-read -r -s -p "setec_token de EveMove (Enter para no cambiarlo): " TOKEN; echo
+read -r -s -p "evemove_charge_box_id (Enter para no cambiarlo): " BOX; echo
+read -r -s -p "evemove_charge_box_token (Enter para no cambiarlo): " TOKEN; echo
 EVEMOVE=$(URL=$URL BOX=$BOX TOKEN=$TOKEN python3 -c '
 import json, os
 d = {}
 if os.environ["URL"]: d["evemove_api_url"] = os.environ["URL"]
-if os.environ["BOX"]: d["charge_box_id"] = os.environ["BOX"]
-if os.environ["TOKEN"]: d["setec_token"] = os.environ["TOKEN"]
+if os.environ["BOX"]: d["evemove_charge_box_id"] = os.environ["BOX"]
+if os.environ["TOKEN"]: d["evemove_charge_box_token"] = os.environ["TOKEN"]
 print(json.dumps(d))')
 if [ "$EVEMOVE" != "{}" ]; then
     tb_api POST "/api/plugins/telemetry/DEVICE/$DEV/attributes/SERVER_SCOPE" "$EVEMOVE" >/dev/null
