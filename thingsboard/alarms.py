@@ -5,16 +5,11 @@ ThingsBoard 4.3 alarm rules ("Alarm Rules 2.0"), stored as calculated
 fields of type ALARM and saved with POST /api/alarm/rule. The JSON format
 follows AlarmRuleDefinition in the ThingsBoard sources.
 
-  alarms.py rules PROFILE_ID
-      Reads on stdin the profile's current rules (the page that
-      GET /api/alarm/rules/DEVICE_PROFILE/{id} returns) and prints one rule
-      per line, ready to POST. A rule that already exists with the same name
-      keeps its id and version, so it is updated instead of duplicated.
-
-  alarms.py strip-legacy
-      Reads a device profile on stdin and prints it without the legacy
-      profile alarm rules ("Old" in the UI) that have one of these alarm
-      types. Other legacy rules are kept.
+Usage: alarms.py PROFILE_ID
+  Reads on stdin the profile's current rules (the page that
+  GET /api/alarm/rules/DEVICE_PROFILE/{id} returns) and prints one rule per
+  line, ready to POST. A rule that already exists with the same name keeps
+  its id and version, so it is updated instead of duplicated.
 
 ESP32 inactivo is not here: it comes from the inactivity event, in the rule
 chain (R1).
@@ -152,26 +147,10 @@ def cmd_rules(profile_id):
                      % (len(ALARMS), updated, len(ALARMS) - updated))
 
 
-def cmd_strip_legacy():
-    profile = json.load(sys.stdin)
-    data = profile.get("profileData") or {}
-    current = data.get("alarms") or []
-    ours = {a[0] for a in ALARMS}
-    kept = [a for a in current if a.get("alarmType") not in ours]
-    data["alarms"] = kept
-    profile["profileData"] = data
-    sys.stderr.write("  reglas viejas del perfil: %d de las nuestras se borran, %d se conservan\n"
-                     % (len(current) - len(kept), len(kept)))
-    json.dump(profile, sys.stdout, ensure_ascii=False)
-
-
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "rules":
-        cmd_rules(sys.argv[2])
-    elif len(sys.argv) == 2 and sys.argv[1] == "strip-legacy":
-        cmd_strip_legacy()
-    else:
-        sys.exit("uso: alarms.py rules PROFILE_ID | alarms.py strip-legacy")
+    if len(sys.argv) != 2:
+        sys.exit("uso: alarms.py PROFILE_ID")
+    cmd_rules(sys.argv[1])
 
 
 if __name__ == "__main__":
