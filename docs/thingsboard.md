@@ -54,7 +54,7 @@ Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device
 
 ## 3. Cadenas de reglas
 
-**Límite del plan:** la cuenta de ThingsBoard admite pocas cadenas de reglas (unas 3, *a confirmar*). Hoy hay tres: Root, que la usan los otros dispositivos y se queda; `EMS - Oferta de potencia`, la de EveMove; y `2ndLife EMS`, la nuestra. Por eso R1 a R6 son **ramas de una sola cadena**, `2ndLife EMS`, y no cadenas separadas. R7 va en el perfil del dispositivo, que no cuenta como cadena. Al armar R4, lo de `EMS - Oferta de potencia` se pasa a `2ndLife EMS` y esa cadena se borra, lo que libera un lugar.
+**Límite del plan:** la cuenta de ThingsBoard admite pocas cadenas de reglas (unas 3, *a confirmar*). Hoy hay tres: Root, que la usan los otros dispositivos y se queda; `EMS - Oferta de potencia`, la de EveMove; y `2ndLife EMS`, la nuestra. Por eso las reglas que necesitan la cadena son **ramas de una sola cadena**, `2ndLife EMS`, y no cadenas separadas. Lo que se puede resolver en el perfil del dispositivo va ahí, porque no cuenta como cadena: las alarmas (R7, reglas de alarma) y los cálculos (R5, campo calculado). Al armar R4, lo de `EMS - Oferta de potencia` se pasa a `2ndLife EMS` y esa cadena se borra, lo que libera un lugar.
 
 | Regla | Disparo | Qué hace |
 | --- | --- | --- |
