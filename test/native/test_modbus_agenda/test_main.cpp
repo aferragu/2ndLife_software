@@ -10,7 +10,7 @@ void tearDown() {}
 
 namespace {
 
-const AgendaTimes T;  // 1 s, 20 s, 3 s, 30 s
+const AgendaTimes T;  // 1 s, 15 s, 3 s, 30 s
 
 // Runs the agenda from `from` to `to` (inclusive) one pass every `step` ms,
 // executing whatever comes out; counts executions of `task`.
@@ -61,7 +61,8 @@ void test_gas_every_3_s_and_every_30_s_when_down() {
 
 void test_measurements_with_telemetry_period() {
     ModbusAgenda a;
-    TEST_ASSERT_EQUAL(3, count_runs(a, 0, 59999, 100, ModbusTask::InvAc));
+    // 60 s with the default 15 s period: at 0, 15, 30 and 45 s.
+    TEST_ASSERT_EQUAL(4, count_runs(a, 0, 59999, 100, ModbusTask::InvAc));
 }
 
 void test_inverter_down_only_status_once_per_cycle() {

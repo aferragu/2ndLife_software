@@ -40,7 +40,7 @@ const ParamDef DEFS[PARAM_COUNT] = {
     {"cool_pot_c",                 "cool_pot", 50,      35,       60,        false},
     {"cool_critical_c",            "cool_crit", 60,     40,       60,        false},
 
-    {"telemetry_period_ms",        "tel_ms",  20000,    10000,    60000,     true},
+    {"telemetry_period_ms",        "tel_ms",  15000,    10000,    60000,     true},
     {"bms_timeout_ms",             "bms_to",  5000,     2000,     8000,      true},
     {"cloud_timeout_ms",           "cloud_to", 30000,   10000,    120000,    true},
     {"sensor_fail_count",          "fail_n",  3,        1,        10,        true},

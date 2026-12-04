@@ -31,7 +31,7 @@ La lectura de los equipos y la publicación a ThingsBoard corren a frecuencias d
 | Control del inversor | 1 s | Lee el estado del inversor, escribe límites de corriente, setpoint y pasamanos BMS → registros 6000 |
 | Sensores del gabinete | 3 s | Lee DHT y alarma de gas, evalúa protecciones y control térmico |
 | Lectura de mediciones del inversor | igual al de telemetría | Lee los bloques AC, DC y red |
-| **Telemetría** | `telemetry_period_ms` (20 s por defecto) | Publica las series de la sección 3 |
+| **Telemetría** | `telemetry_period_ms` (15 s por defecto) | Publica las series de la sección 3 |
 | Atributos de cliente | por cambio | Publica los estados de la sección 4 cuando cambian, y todos al conectar |
 | Atributos compartidos | por cambio | ThingsBoard los envía cuando cambian; el ESP32 los pide todos al conectar |
 
@@ -177,7 +177,7 @@ Se comparan contra el máximo entre la temperatura ambiente y la máxima de celd
 
 | Key | Unidad | Default | Rango | Descripción |
 | --- | --- | --- | --- | --- |
-| `telemetry_period_ms` | ms | 20000 | 10000–60000 | Período de publicación de telemetría |
+| `telemetry_period_ms` | ms | 15000 | 10000–60000 | Período de publicación de telemetría. 15 s es el compromiso entre detalle y volumen de datos: no afecta el control, que corre cada 1 s en el ESP32 |
 | `bms_timeout_ms` | ms | 5000 | 2000–8000 | Tiempo sin dato válido para `bms_data_ok = false` |
 | `cloud_timeout_ms` | ms | 30000 | 10000–120000 | Tiempo sin ThingsBoard para entrar en modo seguro |
 | `sensor_fail_count` | n | 3 | 1–10 | Lecturas fallidas seguidas para marcar un sensor como caído |
@@ -227,11 +227,11 @@ Límite de ThingsBoard Cloud por dispositivo: 15.000 data points de telemetría 
 | Solo campos obligatorios | 30 | 5.400 | 7.200 | 10.800 |
 | Con todos los opcionales | 43 | 7.740 | 10.320 | 15.480 (**pasa el límite**) |
 
-Se publican 4 mensajes por período: unos 720 mensajes por hora a 20 s.
+Se publican 4 mensajes por período: unos 960 mensajes por hora a 15 s.
 
 Regla: con todos los opcionales habilitados, el período no puede bajar de 10,4 s (solo con los obligatorios, de 7,2 s); conviene dejar margen sobre esos valores. El rango de `telemetry_period_ms` empieza en 10 s, así que **con los opcionales habilitados no hay que bajarlo de 11 s**. Los opcionales están deshabilitados por defecto (sección 1).
 
-*A confirmar con Sebastián:* si los opcionales se habilitan desde esta etapa. El período de operación previsto es de 15 s, y con todos los opcionales queda en 10.320 data points por hora, dentro del límite. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
+*A confirmar con Sebastián:* si los opcionales se habilitan desde esta etapa. Con el período por defecto de 15 s y todos los opcionales quedan 10.320 data points por hora, dentro del límite. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
 
 ## 8. Migración desde el firmware actual
 

@@ -146,7 +146,7 @@ El contrato completo (telemetría, atributos de cliente, atributos compartidos, 
 Decisiones:
 
 - Las keys llevan prefijo por fuente y sufijo por unidad, para evitar colisiones y que firmware, dashboards y reglas usen una única lista.
-- La lectura de los equipos y la publicación a ThingsBoard corren a frecuencias distintas: el control del inversor y el pasamanos BMS → inversor corren cada 1 s, y la telemetría cada `telemetry_period_ms` (20 s por defecto).
+- La lectura de los equipos y la publicación a ThingsBoard corren a frecuencias distintas: el control del inversor y el pasamanos BMS → inversor corren cada 1 s, y la telemetría cada `telemetry_period_ms` (15 s por defecto).
 - Los estados se publican como atributos de cliente, solo cuando cambian.
 - Los atributos compartidos se guardan en flash y se validan contra rangos fijos en el firmware.
 - Los rearmes manuales se hacen por RPC.

@@ -75,9 +75,9 @@ Si hay que cambiar la variante, probar `INITR_GREENTAB` o `INITR_REDTAB` en `src
 **Qué mirar** (en el monitor y en el dispositivo de prueba):
 
 - [ ] El monitor muestra `MQTT connected`.
-- [ ] En *Latest telemetry* aparecen las keys `bms_*`, `inv_*`, `grid_*` y `env_*` de [telemetria.md](telemetria.md), cada 20 s.
+- [ ] En *Latest telemetry* aparecen las keys `bms_*`, `inv_*`, `grid_*` y `env_*` de [telemetria.md](telemetria.md), cada 15 s.
 - [ ] En *Client attributes* aparecen `sys_fw_version` (`bench-test`), `inv_fw_version` y los `*_ok` en `true`. La tabla muestra 10 por página: algunos quedan en la segunda.
-- [ ] Al agregar el atributo compartido `telemetry_period_ms` = 30000, el monitor muestra `parameter telemetry_period_ms: 20000 -> 30000` y la telemetría pasa a cada 30 s.
+- [ ] Al agregar el atributo compartido `telemetry_period_ms` = 30000, el monitor muestra `parameter telemetry_period_ms: 15000 -> 30000` y la telemetría pasa a cada 30 s.
 - [ ] El token de prueba es el correcto: si el monitor muestra `connection failed (state 5)`, ThingsBoard lo rechaza.
 - [ ] Al poner `safe_ongrid_kw` = 99, aparece `sys_config_rejected` = `safe_ongrid_kw=99 (out of range)` y el monitor no muestra el cambio. Al mandar después un valor válido, `sys_config_rejected` queda vacío.
 - [ ] El RPC `reset_protection` (desde un widget o la API) recibe `{"ok": false, "error": "protections not implemented yet"}`.
@@ -386,7 +386,7 @@ Verifica los timeouts del inversor (331 = 30 s y 339 = 1, apagado):
 ## F10. Carga del bus y configuración
 
 - [ ] `loop: ... max` por debajo de unos 300 ms la mayor parte del tiempo, salvo en las vueltas que intentan conectar a ThingsBoard (hasta unos 4 s).
-- [ ] Las lecturas de mediciones (`inverter measurements`) se siguen actualizando cada 20 s, y la alarma de gas (si responde) cada 3 s.
+- [ ] Las lecturas de mediciones (`inverter measurements`) se siguen actualizando cada 15 s, y la alarma de gas (si responde) cada 3 s.
 - [ ] Apagar y prender el inversor desde su seccionador, con el ESP32 andando. Al volver, la configuración tiene que seguir aplicada: el inversor arranca y carga como en F3 sin que el ESP32 la reescriba (no hay `answering again` si el corte fue corto). Si no carga, el inversor perdió la configuración: anotarlo, hay que volver al refresco periódico.
 
 ## F11. Isla (si se puede cortar la red de forma segura)

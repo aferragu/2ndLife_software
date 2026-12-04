@@ -26,7 +26,7 @@ enum class ModbusTask : uint8_t {
 
 struct AgendaTimes {
     uint32_t inv_cycle_ms = 1000;         // status reads
-    uint32_t inv_measurements_ms = 20000; // AC, DC, grid (telemetry_period_ms)
+    uint32_t inv_measurements_ms = 15000; // AC, DC, grid (telemetry_period_ms)
     uint32_t gas_ms = 3000;
     uint32_t gas_down_ms = 30000;         // gas detector down
 };
