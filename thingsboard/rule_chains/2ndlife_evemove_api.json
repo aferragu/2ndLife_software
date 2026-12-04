@@ -11,7 +11,7 @@
     }
   },
   "metadata": {
-    "version": 37,
+    "version": 38,
     "firstNodeIndex": 0,
     "nodes": [
       {
@@ -50,7 +50,7 @@
         "configuration": {
           "scriptLang": "JS",
           "jsScript": "var maxPowerKw = Number(msg.evse_limit_kw);\n\nvar payload = {\n  chargeBoxId: metadata.ss_evemove_charge_box_id,\n  timestamp: new Date().toISOString(),\n  maxPowerKw: maxPowerKw\n};\n\nreturn {msg: payload, metadata: metadata, msgType: msgType};",
-          "tbelScript": "var power_limit = Number(msg.power_limit);\n\nvar payload = {\n  chargeBoxId: \"EVE_XXXXX\",\n  timestamp: Number(metadata.ts),\n  maxPowerKw: power_limit\n};\n\nreturn {msg: payload, metadata: metadata, msgType: msgType};"
+          "tbelScript": ""
         },
         "additionalInfo": {
           "description": "",
@@ -179,7 +179,7 @@
         "configuration": {
           "scriptLang": "JS",
           "jsScript": "var maxPowerKw = Number(msg.evse_limit_kw);\n\nvar payload = {\n  \"maxPowerKw\": maxPowerKw\n};\n\nreturn {msg: payload, metadata: {}, msgType: \"POST_ATTRIBUTES_REQUEST\"};",
-          "tbelScript": "var power_limit = Number(msg.power_limit);\n\nvar payload = {\n  chargeBoxId: \"EVE_XXXXX\",\n  timestamp: Number(metadata.ts),\n  maxPowerKw: power_limit\n};\n\nreturn {msg: payload, metadata: metadata, msgType: msgType};"
+          "tbelScript": ""
         },
         "additionalInfo": {
           "description": "",
