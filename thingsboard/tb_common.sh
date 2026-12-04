@@ -50,8 +50,13 @@ tb_api() {
                 -H "X-Authorization: Bearer $TB_JWT"
                 -H "Content-Type: application/json"
                 -w $'\n%{http_code}')
-    if [ -n "$data" ]; then args+=(--data-binary "$data"); fi
-    out=$(curl "${args[@]}") || die "$method $path: curl falló"
+    # The body goes through stdin: a dashboard is too large for an argument.
+    if [ -n "$data" ]; then
+        out=$(printf '%s' "$data" | curl "${args[@]}" --data-binary @-) ||
+            die "$method $path: curl falló"
+    else
+        out=$(curl "${args[@]}") || die "$method $path: curl falló"
+    fi
     code=${out##*$'\n'}
     out=${out%$'\n'*}
     case $code in

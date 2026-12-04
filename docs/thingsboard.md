@@ -55,7 +55,8 @@ En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard co
   Pisa las keys que ya existen y deja las demás. Al final avisa si el device tiene atributos compartidos que el firmware no usa, como nombres viejos o errores de tipeo.
 - **`tb_clear_device.sh [--all] DEVICE_ID`** deja el device vacío: borra los atributos de cliente, los compartidos y toda la telemetría, con su historial. Los atributos de cliente no se pueden borrar desde la interfaz, solo por la API. Los de servidor se conservan, porque tienen los parámetros de las reglas y las credenciales de EveMove; con `--all` se borran también. Los que mantiene ThingsBoard (`active`, `lastActivityTime`, …) no se tocan nunca. Antes de borrar muestra qué va a borrar y pide escribir el nombre del device.
 - **`tb_set_alarms.sh [--dry-run] DEVICE_ID`** carga las reglas de alarma de R7 para el perfil del device, definidas en `alarms.py`. Son reglas del sistema de alarmas de ThingsBoard 4.3 (*Alarms → Alarm rules*), que se guardan con `POST /api/alarm/rule`. Si se corre otra vez, actualiza las que ya existen en vez de duplicarlas. Las reglas de alarma viejas del perfil (*Old* en la interfaz) no las toca. Con `--dry-run` deja en `thingsboard/.backup/`, que git ignora, lo que enviaría, sin enviarlo. Si el device está en el perfil por defecto, no hace nada.
-- **`tb_set_calculated_fields.sh [--test-only] DEVICE_ID`** carga los campos calculados del perfil (R3 y R5), definidos en `calculated_fields.py`. Antes de guardar, corre los casos de prueba de cada script en el motor TBEL del propio ThingsBoard (`POST /api/calculatedField/testScript`) y, si alguno no da lo esperado, no guarda nada. Si se corre otra vez, actualiza los campos que ya existen. Con `--test-only` solo corre las pruebas.
+- **`tb_set_calculated_fields.sh [--test-only] DEVICE_ID`** carga los campos calculados del perfil (R3, R5, la potencia del cargador y las energías por hora), definidos en `calculated_fields.py`. Antes de guardar, corre los casos de prueba de cada script en el motor TBEL del propio ThingsBoard (`POST /api/calculatedField/testScript`) y, si alguno no da lo esperado, no guarda nada. Si se corre otra vez, actualiza los campos que ya existen. Con `--test-only` solo corre las pruebas.
+- **`tb_set_dashboards.sh`** carga los dos dashboards de la sección 4 (`dashboard_monitoreo.json`, `dashboard_testing.json`). Si ya existe uno con el mismo título, lo reemplaza conservando su identificador, así los enlaces y permisos siguen andando. También se pueden importar a mano (*Dashboards → + → Import dashboard*).
 - **`params_json.py`** imprime los atributos compartidos del firmware en JSON. Lo usa `tb_init_device.sh`; sirve también para mirar los defaults.
 
 Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device.sh`.
@@ -260,9 +261,13 @@ Dos dashboards que se usan a la vez, uno al lado del otro, sin repetir contenido
 - **Monitoreo** (`thingsboard/dashboard_monitoreo.json`): la operación normal, el que se vigila en el día a día.
 - **Testing** (`thingsboard/dashboard_testing.json`): solo lo que hace falta para seguir el control durante las pruebas y que no está en el de monitoreo.
 
-Ninguno edita parámetros: los atributos compartidos y de servidor se cambian a mano en la pestaña de atributos del dispositivo. Ambos se construyen exclusivamente con las keys de [telemetria.md](telemetria.md) y de la sección 2.1. Parten del dashboard anterior (`dashboard2.json`, firmware v1), con las keys actualizadas según telemetria.md, sección 8; los dashboards anteriores se borran del repositorio.
+Ninguno edita parámetros: los atributos compartidos y de servidor se cambian a mano en la pestaña de atributos del dispositivo. Ambos se construyen exclusivamente con las keys de [telemetria.md](telemetria.md), de la sección 2.1 y de los campos calculados.
 
-*Estado:* diseño acordado, falta armarlos.
+**Sin identificadores.** Los dashboards no llevan el identificador de ningún dispositivo: usan dos alias, *Equipo* (el dispositivo con el perfil `2ndLife EMS`) y *Proxy EveMove* (el dispositivo llamado `EVEmove_PowerLimit_Public`). Se importan tal cual en cualquier cuenta, con `tb_set_dashboards.sh` o a mano. Con más de un equipo en el perfil, el alias *Equipo* toma uno; para ese caso habría que agregar un selector.
+
+**Origen.** La primera versión se generó a partir del dashboard del firmware v1 (los widgets que tenía, con las keys de telemetria.md, sección 8) y de la configuración por defecto que trae ThingsBoard para la tabla de alarmas y el botón de comando. De ahora en más, el archivo es la exportación: después de cambiar un dashboard en ThingsBoard, se exporta y se reemplaza el archivo.
+
+*Estado:* armados, falta cargarlos y revisarlos en ThingsBoard.
 
 ### 4.1 Monitoreo
 
@@ -272,18 +277,21 @@ Ninguno edita parámetros: los atributos compartidos y de servidor se cambian a 
 | Salud de las fuentes | Indicadores verde/rojo | `bms_data_ok`, `inv_comm_ok`, `env_sensor_ok`, `gas_sensor_ok` |
 | Protecciones | Indicadores | `prot_temp_high`, `prot_temp_critical`, `prot_gas`, `prot_soc_min`, `prot_soc_min_offgrid` |
 | Alarmas activas | Tabla de alarmas | Alarmas de R7, `EMS Inactive`, `EveMove API Write Fail` |
-| Potencias | Tres gauges, 0 a 60 kW | Inversor (`inv_p_kw`), red (`grid_p_kw`) y cargador (`grid_p_kw + inv_p_kw`, calculado en el widget: el cargador es el único consumo del sitio y no se mide) |
-| Potencias | Gráfico temporal | `grid_p_kw`, `inv_p_kw`; referencias `grid_import_kw` y `evse_limit_kw` |
-| Energía | Valores del período elegido | Suma de `energy_evse_kwh`, `energy_grid_kwh` y `energy_battery_kwh` (sección 4.3) |
+| Potencias | Tres gauges | Inversor (`inv_p_kw`) y red (`grid_p_kw`), de −60 a 60 kW porque pueden ir en los dos sentidos; cargador (`evse_p_kw`, sección 4.3), de 0 a 60 kW |
+| Potencias | Gráfico temporal | `grid_p_kw`, `inv_p_kw`, `evse_p_kw` |
+| Potencias | Valores actuales | `grid_import_kw` (objetivo de red), `evse_limit_kw` (límite del cargador), `evse_p_kw` (lo que consume ahora) |
+| Energía | Valores del período elegido | Suma de `energy_evse_kwh`, `energy_grid_kwh` y `energy_battery_kwh` (sección 4.3) en el período del dashboard |
 | Batería | Valores actuales y nivel | `bms_soc_pct`, `bms_soh_pct`, `bms_voltage_v`, `bms_current_a` |
 | Batería | Gráfico temporal | `bms_soc_pct`, `bms_current_a` |
 | Red | Valores actuales | `grid_v_a`, `grid_v_b`, `grid_v_c`, `grid_i_a`, `grid_i_b`, `grid_i_c`, `grid_freq_hz` |
 | Gabinete | Valores actuales | `env_temp_c`, `env_hum_pct` |
-| Rearme | Botones RPC | `reset_protection` con `thermal` y con `gas`, mostrando la respuesta del ESP32 |
+| Rearme | Botones de comando | RPC `reset_protection` con `{"target": "thermal"}` y con `{"target": "gas"}` |
 
 El rearme va en este dashboard porque es una acción de la operación normal: después de un gas o una temperatura crítica alguien tiene que poder rearmar sin entrar a la configuración del dispositivo.
 
-*A verificar en el banco de la etapa 5:* los signos de `grid_p_kw` e `inv_p_kw`, de los que dependen el gauge del cargador y las energías.
+*A verificar:*
+- En el banco de la etapa 5, los signos de `grid_p_kw` e `inv_p_kw`, de los que dependen `evse_p_kw`, el gauge del cargador y las energías.
+- En ThingsBoard, que las tarjetas de energía sumen en el período del dashboard. Si la versión de ThingsBoard no suma en una tarjeta de valor, se reemplazan por un gráfico de barras con agregación por día.
 
 ### 4.2 Testing
 
@@ -300,13 +308,18 @@ El rearme va en este dashboard porque es una acción de la operación normal: de
 
 ### 4.3 Energía
 
-Tres energías por hora, calculadas en ThingsBoard con un **campo calculado de agregación de series temporales** (*Time series data aggregation*, ThingsBoard 4.3) del perfil del dispositivo, sin script:
+Dos campos calculados del perfil del dispositivo, sin script, cargados con `tb_set_calculated_fields.sh` (sección 2.3):
+
+1. **Potencia del cargador** (campo *simple*, una fórmula): `evse_p_kw = grid_p_kw + inv_p_kw`. El cargador es el único consumo del sitio y no se mide; lo que consume es lo que da la red más lo que da el inversor. Se guarda como telemetría con cada mensaje del inversor, que trae las dos keys juntas.
+2. **Energías por hora** (*Time series data aggregation*): el promedio de cada potencia en cada hora, con el huso horario de Montevideo. Acepta datos que lleguen hasta 60 s después de cerrar la hora.
 
 | Key | Cálculo por hora | Para qué sirve |
 | --- | --- | --- |
-| `energy_evse_kwh` | promedio de `grid_p_kw + inv_p_kw` | Energía entregada al cargador |
+| `energy_evse_kwh` | promedio de `evse_p_kw` | Energía entregada al cargador |
 | `energy_grid_kwh` | promedio de `grid_p_kw` | Energía tomada de la red |
 | `energy_battery_kwh` | promedio de `inv_p_kw` | Energía aportada por la batería |
+
+`evse_p_kw` existe como key porque la agregación solo acepta keys como entrada, no expresiones.
 
 El promedio de la potencia en kW durante una hora es la energía de esa hora en kWh. El campo guarda un valor por hora como telemetría, y el dashboard los suma en el período elegido (hoy, el mes, desde siempre): esa suma es el acumulador.
 
