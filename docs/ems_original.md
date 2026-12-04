@@ -161,8 +161,8 @@ Captura tomada mientras el inversor no respondía a nadie, ni al EMS original; p
 
 | Qué | Antes | 4 de diciembre | Comentario |
 | --- | --- | --- | --- |
-| 873 | 1 (bit 0) | **4 (bit 2)** | Según la tabla V3.0: bit 0 = autoconsumo con el 353 como objetivo de red; bit 2 = prioridad de venta a la red (reservado). Con el bit 0 en 0, el inversor no usa el 353 |
-| 353 | En cada ciclo | **No lo escribe** | Coherente con el 873 sin el bit 0. El EMS está configurado en otro modo de trabajo |
+| 873 | 1 (bit 0) | **4 (bit 2)** | Según la tabla V2.0, que es la del firmware instalado en el inversor: bit 0 = anti-reflujo, bit 1 = arranque automático de PV; **el bit 2 no está definido**. El anti-reflujo queda apagado |
+| 353 | En cada ciclo | **No lo escribe** | Coherente con el anti-reflujo apagado: es el que habilita el control de la potencia de red por el 353 (sección 2.1). La tabla V2.0 no lo dice explícitamente; la V3.0 sí (con el bit 0 en 0, el 353 no se usa) |
 | 763 | 1500 (150 A) | 810 (81 A) | |
 | 764 | 0 | 240 (24 A) | Igual al 6005: el EMS pasa al 764 el límite de carga del bloque de batería, como hace el firmware v2 |
 | 6003, 6005, 6006 | 1000, 0, 1500 | 550, 240, 1500 | SOC 55,0 %, carga 24 A, descarga 150 A |
@@ -172,5 +172,7 @@ Captura tomada mientras el inversor no respondía a nadie, ni al EMS original; p
 
 **Tiempos:** el ciclo dura 1,3 a 1,4 s y 329/334/351 se repiten cada unos 13 s, contra 1 s y 10 s en las capturas anteriores. Es el efecto de esperar el timeout en cada pedido sin respuesta: no indica un cambio en el EMS.
 
-**Para el firmware:** nada que cambiar. El firmware escribe 873 = `inv_cfg_anti_backflow` (1 por defecto) y controla la red con el 353, que es el modo de las capturas anteriores. Si el EMS se vuelve a usar con el inversor, hay que tener en cuenta que quedó en otro modo.
+**Para el firmware:** nada que cambiar. El firmware escribe 873 = `inv_cfg_anti_backflow` (1 por defecto) y controla la red con el 353, que es el modo de las capturas anteriores. El EMS quedó en este modo probablemente por una prueba puntual; si se vuelve a usar como referencia, conviene volverlo a 873 = 1 para que las capturas sean comparables.
+
+**Sobre las tablas:** el inversor tiene instalado el firmware de la tabla V2.0 (`PCS Modbus Communication Protocol_2V2.0`). La V3.0 (`SinoSoar PCSmodbus Communication Protocol V3.0`) es posterior y redefine bits del 873 (cambio V2.2.1); sirve como pista, pero lo que vale es la V2.0.
 
