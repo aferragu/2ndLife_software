@@ -11,7 +11,7 @@ Usage: alarms.py PROFILE_ID
   line, ready to POST. A rule that already exists with the same name keeps
   its id and version, so it is updated instead of duplicated.
 
-ESP32 inactivo is not here: it comes from the inactivity event, in the rule
+EMS Inactive is not here: it comes from the inactivity event, in the rule
 chain (R1).
 """
 import json
@@ -57,7 +57,7 @@ ALARMS = [
      [eq("bms_data_ok", False)], [eq("bms_data_ok", True)]),
     ("SOC mínimo", "MINOR", [eq("prot_soc_min", True)], [eq("prot_soc_min", False)]),
     # active is the server attribute ThingsBoard keeps: avoids firing
-    # together with "ESP32 inactivo".
+    # together with "EMS Inactive".
     ("Modo seguro del ESP32", "MINOR",
      [eq("sys_safe_mode", True), eq("active", True)], [eq("sys_safe_mode", False)]),
     ("Sensor ambiente caído", "MINOR",
