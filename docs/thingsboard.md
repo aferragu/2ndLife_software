@@ -62,7 +62,7 @@ Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device
 
 ## 3. Cadenas de reglas
 
-**Límite del plan:** la cuenta de ThingsBoard admite pocas cadenas de reglas (unas 3, *a confirmar*). Hoy hay tres: Root, que la usan los otros dispositivos y se queda; `EMS - Oferta de potencia`, la de EveMove; y `2ndLife EMS`, la nuestra. Por eso las reglas que necesitan la cadena son **ramas de una sola cadena**, `2ndLife EMS`, y no cadenas separadas. Lo que se puede resolver en el perfil del dispositivo va ahí, porque no cuenta como cadena: las alarmas (R7, reglas de alarma) y los cálculos (R3 y R5, campos calculados). En la cadena quedan solo R1, que sale de un evento de la plataforma, y R4, que necesita el nodo de llamada REST. Al armar R4, lo de `EMS - Oferta de potencia` se pasa a `2ndLife EMS` y esa cadena se borra, lo que libera un lugar.
+**Límite del plan:** la cuenta de ThingsBoard admite pocas cadenas de reglas (unas 3, *a confirmar*). Se usan dos: Root, que la usan los otros dispositivos, y `2ndLife EMS`, la nuestra, que es la cadena por defecto del perfil `2ndLife EMS`. Por eso las reglas que necesitan la cadena son **ramas de una sola cadena**, `2ndLife EMS`, y no cadenas separadas. Lo que se puede resolver en el perfil del dispositivo va ahí, porque no cuenta como cadena: las alarmas (R7, reglas de alarma) y los cálculos (R3 y R5, campos calculados). En la cadena quedan solo R1, que sale de un evento de la plataforma, y R4, que necesita el nodo de llamada REST. La cadena anterior de EveMove, `EMS - Oferta de potencia`, se pasó a R4 y se borró.
 
 | Regla | Dónde | Disparo | Qué hace |
 | --- | --- | --- | --- |
@@ -171,8 +171,6 @@ Rama del proxy, desde el filtro del paso 1, para que nunca le lleguen las creden
 6. **Script**: `{"maxPowerKw": msg.evse_limit_kw}`, con tipo de mensaje `POST_ATTRIBUTES_REQUEST` y **metadatos vacíos**. El mensaje que llega de R3 trae en los metadatos `scope = SERVER_SCOPE`, y *Save attributes* usa ese valor antes que el ámbito configurado en el nodo: si se dejan, `maxPowerKw` se guarda en el proxy como atributo de servidor, y EveMove no lo puede leer con el token del proxy.
 7. **Change Originator**: entidad relacionada por la relación `PowerLimitProxy`, dirección *From*.
 8. **Save attributes**, ámbito compartido.
-
-Con R4 andando en `2ndLife EMS`, la cadena `EMS - Oferta de potencia` y su llamada desde la Root se borran.
 
 **Debug.** Con el debug activado, ThingsBoard guarda los metadatos del mensaje en los eventos de los nodos, y entre ellos el token. Sirve para probar, pero en producción hay que apagarlo.
 
