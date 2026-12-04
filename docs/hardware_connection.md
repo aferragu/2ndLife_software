@@ -90,7 +90,11 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
 
 - **115200 bps, 8N1.** Dirección Modbus 1, que se fija con el DIP **ADDR** del inversor (0001).
 - **DE y RE tienen que ir juntos al GPIO.** Con RE a GND el MAX485 queda escuchando mientras transmite: en el banco esto daba lecturas que fallaban o llegaban tarde, aunque las escrituras parecían andar. Se resolvió puenteando RE con DE.
-- **Terminación:** un bus RS485 lleva una resistencia de 120 Ω en cada extremo del cable, para que la señal no rebote. Del lado del inversor está integrada y se conecta con la llave DIP **R-EMS RTU** de su bornera de señales: en ON queda conectada. *A verificar* que esté en ON. Del lado del ESP32, muchos módulos MAX485 ya traen la suya soldada.
+- **Terminación: la llave DIP R-EMS RTU del inversor va en OFF.** Esa llave conecta una resistencia de 120 Ω integrada en el inversor entre A y B.
+  - **Con el EMS original, confirmado en el banco (4 de diciembre):** con la llave en ON el inversor dejó de responderle a todos; con OFF volvió a andar. El EMS ya trae su propia terminación o polarización, y la resistencia del inversor sumada a esa deja la línea sin un estado de reposo válido.
+  - **Con el ESP32 (*a verificar* con `hil_inverter`):** también OFF. El cable es de pocos metros, y a 115200 bps un bit dura unos 8,7 µs: los rebotes en un tramo así se apagan en decenas de nanosegundos, mucho antes de que el receptor lea el bit. La terminación importa en tramos de decenas de metros o más. Además, muchos módulos MAX485 traen 120 Ω soldados (marcados "121"): con eso hay una sola terminación, que alcanza.
+  - **Si algún día hace falta terminar** (cable largo): exactamente dos resistencias, una en cada extremo del cable, y polarización en un solo punto. Que el cable no sea de 120 Ω (un UTP tiene unos 100 Ω) no es un problema a estas distancias.
+  - **Para verificar cuántas terminaciones hay:** con todo apagado, medir la resistencia entre A y B. ~120 Ω es una; ~60 Ω, dos; 40 Ω o menos, sobra alguna.
 - En una captura con el sniffer, el inversor respondió en unos 60 ms por transacción.
 
 ### 4.2 RS485 de la alarma de gas
