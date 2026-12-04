@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Loads the calculated fields of docs/thingsboard.md (R3, the charger
-# limit, and R5, the charge current ramp) for the device profile of a
-# 2ndLife device. They are defined in calculated_fields.py.
+# limit; R5, the charge current ramp; the charger power and the energies
+# per hour) for the device profile of a 2ndLife device. They are defined in
+# calculated_fields.py.
 #
 # First it runs every script test case on ThingsBoard's own TBEL engine
+# (the SIMPLE and aggregation fields have no script and no tests)
 # (POST /api/calculatedField/testScript) and stops if any result differs
 # from the expected one. Then it saves the fields with
 # POST /api/calculatedField; running it again updates them.
@@ -53,7 +55,7 @@ echo "  pruebas del script en ThingsBoard: $COUNT ok"
 [ $TEST_ONLY -eq 0 ] || exit 0
 
 # 2. Save the fields.
-EXISTING=$(tb_api GET "/api/DEVICE_PROFILE/$PROFILE_ID/calculatedFields?pageSize=100&page=0&type=SCRIPT")
+EXISTING=$(tb_api GET "/api/DEVICE_PROFILE/$PROFILE_ID/calculatedFields?pageSize=100&page=0")
 while IFS= read -r FIELD; do
     tb_api POST /api/calculatedField "$FIELD" >/dev/null
     echo "    $(printf '%s' "$FIELD" | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')"

@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """Calculated fields of the 2ndLife device profile (docs/thingsboard.md).
 
-ThingsBoard 4.3 calculated fields of type SCRIPT (TBEL), saved with
-POST /api/calculatedField. The JSON format follows CalculatedField and
-ScriptCalculatedFieldConfiguration in the ThingsBoard sources. A field is
-recalculated whenever one of its arguments changes.
+ThingsBoard 4.3 calculated fields, saved with POST /api/calculatedField.
+The JSON format follows CalculatedField and its configurations in the
+ThingsBoard sources. Three types are used:
+
+  SCRIPT              a TBEL script (R3, R5), with test cases
+  SIMPLE              a formula over the arguments (charger power)
+  ENTITY_AGGREGATION  "Time series data aggregation": a function of the
+                      arguments per interval (energies per hour)
+
+A SCRIPT or SIMPLE field is recalculated whenever one of its arguments
+changes; an aggregation field produces one value per interval.
 
   calculated_fields.py tests
       Prints the script test cases, one per line: the body that
@@ -102,7 +109,47 @@ return {"evse_limit_kw": Math.floor(limit) * 1.0};
 
 TS, SERVER, SHARED, CLIENT = "TS_LATEST", "SERVER_SCOPE", "SHARED_SCOPE", "CLIENT_SCOPE"
 
+# --- Charger power and energies (docs/thingsboard.md, 4.3) --------------------
+#
+# The charger is the only load of the site and is not measured: its power is
+# what the grid gives plus what the inverter gives. evse_p_kw is saved as
+# telemetry with every inverter message (both keys arrive in the same one).
+#
+# The energies come from ThingsBoard's own aggregation: the average power in
+# kW over an hour is the energy of that hour in kWh. One value per hour per
+# key; the dashboards add them up over the chosen period. The aggregation only
+# accepts plain keys as input, which is why evse_p_kw exists as a key.
+ENERGY_TZ = "America/Montevideo"
+ENERGY_WATERMARK_S = 60  # late messages accepted after the hour closes
+
 FIELDS = [
+    {
+        "type": "SIMPLE",
+        "name": "Potencia del cargador",
+        "description": "docs/thingsboard.md 4.3: evse_p_kw = grid_p_kw + inv_p_kw",
+        "expression": "grid_p_kw + inv_p_kw",
+        "arguments": {
+            "grid_p_kw": (TS, None, None),
+            "inv_p_kw": (TS, None, None),
+        },
+        "output_key": "evse_p_kw",
+    },
+    {
+        "type": "ENTITY_AGGREGATION",
+        "name": "Energías por hora",
+        "description": "docs/thingsboard.md 4.3: kWh por hora = promedio de la potencia en la hora",
+        "arguments": {
+            "grid_p_kw": (TS, None, None),
+            "inv_p_kw": (TS, None, None),
+            "evse_p_kw": (TS, None, None),
+        },
+        # output key: (function, argument)
+        "metrics": {
+            "energy_grid_kwh": ("AVG", "grid_p_kw"),
+            "energy_battery_kwh": ("AVG", "inv_p_kw"),
+            "energy_evse_kwh": ("AVG", "evse_p_kw"),
+        },
+    },
     {
         "name": "R3 Límite del cargador",
         "description": "docs/thingsboard.md R3: evse_limit_kw, lo que puede consumir el cargador",
@@ -189,6 +236,64 @@ def argument(kind, scope, default):
     return key, default
 
 
+def time_series_output(name=None):
+    out = {
+        "type": "TIME_SERIES",
+        "strategy": {
+            "type": "IMMEDIATE",
+            "ttl": 0,
+            "saveTimeSeries": True,
+            "saveLatest": True,
+            "sendWsUpdate": True,
+            "processCfs": True,
+        },
+    }
+    if name:
+        out["name"] = name
+        out["decimalsByDefault"] = 2
+    return out
+
+
+def configuration(f, arguments):
+    kind = f.get("type", "SCRIPT")
+    if kind == "SIMPLE":
+        return {
+            "type": "SIMPLE",
+            "arguments": arguments,
+            "expression": f["expression"],
+            "useLatestTs": True,
+            "output": time_series_output(f["output_key"]),
+        }
+    if kind == "ENTITY_AGGREGATION":
+        return {
+            "type": "ENTITY_AGGREGATION",
+            "arguments": arguments,
+            "metrics": {key: {"function": function, "input": {"type": "key", "key": arg}}
+                        for key, (function, arg) in f["metrics"].items()},
+            "interval": {"type": "HOUR", "tz": ENERGY_TZ},
+            "watermark": {"duration": ENERGY_WATERMARK_S},
+            "produceIntermediateResult": False,
+            "output": time_series_output(),
+        }
+    return {
+        "type": "SCRIPT",
+        "arguments": arguments,
+        "expression": f["script"],
+        "output": {
+            "type": "ATTRIBUTES",
+            "scope": f["output_scope"],
+            "strategy": {
+                "type": "IMMEDIATE",
+                "saveAttribute": True,
+                "sendWsUpdate": True,
+                "processCfs": True,
+                "updateAttributesOnlyOnValueChange": True,
+                "sendAttributesUpdatedNotification": f["notify_rule_chain"],
+            },
+        },
+    }
+
+
 def definition(profile_id, f):
     arguments = {}
     for name, (kind, scope, default) in f["arguments"].items():
@@ -200,33 +305,17 @@ def definition(profile_id, f):
         arguments[name] = arg
     return {
         "entityId": {"entityType": "DEVICE_PROFILE", "id": profile_id},
-        "type": "SCRIPT",
+        "type": f.get("type", "SCRIPT"),
         "name": f["name"],
         "configurationVersion": 0,
-        "configuration": {
-            "type": "SCRIPT",
-            "arguments": arguments,
-            "expression": f["script"],
-            "output": {
-                "type": "ATTRIBUTES",
-                "scope": f["output_scope"],
-                "strategy": {
-                    "type": "IMMEDIATE",
-                    "saveAttribute": True,
-                    "sendWsUpdate": True,
-                    "processCfs": True,
-                    "updateAttributesOnlyOnValueChange": True,
-                    "sendAttributesUpdatedNotification": f["notify_rule_chain"],
-                },
-            },
-        },
+        "configuration": configuration(f, arguments),
         "additionalInfo": {"description": f["description"]},
     }
 
 
 def cmd_tests():
     for f in FIELDS:
-        for values, expected in f["tests"]:
+        for values, expected in f.get("tests", []):
             args = dict(f["test_defaults"])
             args.update(values)
             body = {
