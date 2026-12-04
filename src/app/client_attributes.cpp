@@ -31,4 +31,21 @@ void client_attributes_update(const SystemState& s, uint32_t now_ms,
     if (inv.version[0] != '\0') attr_set_text(t, ClientAttr::InvFwVersion, inv.version);
     // Empty when the last message had no rejected values.
     attr_set_text(t, ClientAttr::SysConfigRejected, s.cloud.config_rejected);
+
+    // Control: nothing until the first cycle.
+    const ControlState& c = s.control;
+    if (!c.started) return;
+    if (c.grid.state != GridState::Unknown) {
+        attr_set_bool(t, ClientAttr::OffGrid, c.grid.state == GridState::Island);
+    }
+    attr_set_bool(t, ClientAttr::SysSafeMode, cloud_safe_mode(c.cloud));
+    attr_set_text(t, ClientAttr::SysThermalState, thermal_state_name(c.thermal.state));
+    attr_set_text(t, ClientAttr::BatState, battery_state_name(c.battery));
+    const Protections& p = c.protections;
+    attr_set_bool(t, ClientAttr::ProtTempHigh, p.temp_high);
+    attr_set_bool(t, ClientAttr::ProtTempCritical, p.temp_critical);
+    attr_set_bool(t, ClientAttr::ProtGas, p.gas);
+    attr_set_bool(t, ClientAttr::ProtSocMin, p.soc_min);
+    attr_set_bool(t, ClientAttr::ProtSocMinOffgrid, p.soc_min_offgrid);
+    attr_set_bool(t, ClientAttr::InvShutdown, p.shutdown());
 }

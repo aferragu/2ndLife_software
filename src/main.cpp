@@ -1,16 +1,18 @@
 // 2ndLife firmware — see docs/firmware.md.
 //
-// Stage 3: reading and network. The loop of section 2 with the BMS (CAN), the
+// Stage 4: control in dry run. The loop of section 2 with the BMS (CAN), the
 // inverter and the gas detector (Modbus agenda, reads only), the DHT, the
-// watchdog and ThingsBoard (telemetry, client and shared attributes, RPC).
-// Nothing is written to the inverter yet. A summary of the state is printed
-// to serial every 10 s.
+// watchdog, ThingsBoard, and the control cycle (machines, protections and
+// resolver, docs/estados.md). The resolver's outputs are computed and shown,
+// but nothing is written to the inverter yet (stage 5); only the fans follow
+// them. A summary of the state is printed to serial every 10 s.
 
 #include <Arduino.h>
 #include <SPI.h>
 #include <WiFi.h>
 #include <esp_task_wdt.h>
 
+#include "app/control.h"
 #include "app/modbus_agenda.h"
 #include "app/params_store.h"
 #include "app/readings.h"
@@ -35,12 +37,14 @@ namespace {
 // restart does not stop the inverter.
 constexpr uint32_t WATCHDOG_TIMEOUT_S = 10;
 
+constexpr uint32_t CONTROL_PERIOD_MS = 1000;
 constexpr uint32_t DHT_PERIOD_MS = 3000;
 constexpr uint32_t REPORT_PERIOD_MS = 10000;
 constexpr uint8_t VERSION_ATTEMPTS = 3;  // inverter version read, then given up
 
 SystemState state;
 ModbusAgenda agenda;
+uint32_t last_control_ms = 0;
 uint32_t last_dht_ms = 0;
 uint32_t last_report_ms = 0;
 
@@ -104,6 +108,23 @@ void report(uint32_t now) {
                   state.cloud.connected ? "connected" : "DISCONNECTED",
                   WiFi.status() == WL_CONNECTED ? "up" : "down",
                   (unsigned long)state.cloud.connections);
+    const ControlState& ctl = state.control;
+    const Protections& p = ctl.protections;
+    const ControlOutputs& o = ctl.outputs;
+    static const char* const CLOUD[] = {"STARTUP", "CONNECTED", "NO_CLOUD"};
+    static const char* const GRID[] = {"UNKNOWN", "ON_GRID", "ISLAND"};
+    Serial.printf("  control: cloud %s (safe mode %d), grid %s, thermal %s, battery %s\n",
+                  CLOUD[(int)ctl.cloud.state], cloud_safe_mode(ctl.cloud), GRID[(int)ctl.grid.state],
+                  thermal_state_name(ctl.thermal.state), battery_state_name(ctl.battery));
+    Serial.printf("  protections: temp high %d, temp critical %d, gas %d, soc min %d, "
+                  "soc min island %d, bms invalid %d, dht down %d, gas sensor down %d\n",
+                  p.temp_high, p.temp_critical, p.gas, p.soc_min, p.soc_min_offgrid,
+                  p.bms_invalid, p.dht_down, p.gas_sensor_down);
+    Serial.printf("  outputs (dry run): inverter %s, 353 = %.1f kW, 764 charge %.1f A, "
+                  "763 discharge %.1f A, 6000s %s, fans %s\n",
+                  o.inverter_on ? "ON (650)" : "OFF (651)", o.grid_setpoint_kw, o.max_charge_a,
+                  o.max_discharge_a, o.bms_passthrough_valid ? "BMS values" : "currents 0",
+                  o.fans_on ? "ON" : "OFF");
     Serial.printf("  dht: %s, age %.1f s, %.1f C, %.0f %%\n",
                   env.health.down ? "DOWN" : "up", age_s(env.rx_ms, now), env.temp_c,
                   env.humidity_pct);
@@ -123,8 +144,8 @@ void setup() {
     Serial.printf("[params] %u values loaded from flash, the rest are defaults\n",
                   (unsigned)loaded);
 
-    // Fans on until the control takes over (stage 4): with no decision
-    // made yet, cooling is the safe side (estados.md, resolver).
+    // Fans on until the first control cycle decides: with no decision made
+    // yet, cooling is the safe side (estados.md, resolver).
     pinMode(pins::FAN_RELAY, OUTPUT);
     digitalWrite(pins::FAN_RELAY, HIGH);
 
@@ -146,7 +167,13 @@ void loop() {
     // 1. CAN: drain the controller, without waiting.
     can_poll(start, state.bms);
 
-    // 2. Control: stage 4.
+    // 2. Control, once per second. Only the fans are applied; the inverter
+    // outputs are written from stage 5.
+    if (start - last_control_ms >= CONTROL_PERIOD_MS) {
+        last_control_ms = start;
+        control_tick(state, start);
+        digitalWrite(pins::FAN_RELAY, state.control.outputs.fans_on ? HIGH : LOW);
+    }
 
     // 3. Modbus: at most one transaction, and none in a pass that tries to
     // connect to ThingsBoard (only one wait per pass).

@@ -98,13 +98,15 @@ src/
     readings.*          Ejecuta cada lectura y la vuelca al estado
     client_attributes.* Estado → atributos de cliente
     shared_attributes.* Validación de los atributos compartidos recibidos
+    control.*           Ciclo de control: estado → entradas, máquinas, resolvedor; RPC de rearme
   logic/                Código puro, probado en la PC
     bms_parser.*        Frames CAN → datos del BMS
     inverter_parser.*   Registros → datos del inversor
     gas_parser.*        Registros → alarma de gas
     device_health.*     Fallas seguidas y equipo caído (sección 3)
-    machines.*          Máquinas A–E (estados.md)
-    protections.*       Protecciones (arquitectura.md, 4.2)
+    control_types.*     Entradas y configuración del control
+    machines.*          Máquinas A, B, D y E (estados.md)
+    protections.*       Máquina C: protecciones (arquitectura.md, 4.2)
     resolver.*          Salidas a partir de máquinas y protecciones
     telemetry_map.*     Estado → keys de telemetría (telemetria.md)
     attribute_table.*   Atributos de cliente: valor actual y último publicado
@@ -236,7 +238,7 @@ Cada etapa es un PR que se puede probar por sí mismo.
 | **1. Esqueleto** | Directorios, `SystemState`, `params` con flash y validación, entorno `native`, parsers movidos y corregidos con pruebas | Las pruebas de parsers y parámetros pasan en la PC |
 | **2. Lectura** | Lazo de la sección 2 con CAN, agenda de Modbus (solo lecturas), DHT, gas y watchdog; pines de la pantalla corregidos; medición de la duración de cada vuelta | En el banco, el estado se llena con datos frescos y válidos, y desconectar un periférico no hace que una vuelta supere 3 s |
 | **3. Red** | Telemetría con las keys nuevas, atributos de cliente por cambio, atributos compartidos validados, RPC | En ThingsBoard llegan las keys del contrato, dentro del presupuesto, y un valor fuera de rango se rechaza |
-| **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; control en `DRY_RUN` | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
+| **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; control en `DRY_RUN` (las salidas del inversor se calculan y se muestran, sin escribirlas); los ventiladores ya siguen al resolvedor | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
 | **5. Control activo** | Escrituras de la agenda, configuración del inversor, relés | Las verificaciones de equipo (lista abajo) están hechas |
 | **6. Pantalla** | Contenido de la pantalla | Muestra el estado sin afectar el lazo |
 | **7. ThingsBoard** | Reglas R1–R7 y dashboards de thingsboard.md | En paralelo con las etapas 3 a 5 |

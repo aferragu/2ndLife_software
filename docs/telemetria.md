@@ -2,7 +2,7 @@
 
 Lista única de lo que el ESP32 envía a ThingsBoard y de lo que recibe. El firmware, los dashboards y las cadenas de reglas se construyen contra esta lista. Complementa la sección 6 de [arquitectura.md](arquitectura.md).
 
-Estado: el firmware v2 implementa desde la etapa 3 la telemetría, los atributos compartidos, el RPC y los atributos de cliente que vienen de las lecturas. Los que calculan las máquinas de estados y las protecciones (`off_grid`, `sys_safe_mode`, `sys_thermal_state`, `bat_state`, `prot_*`, `inv_shutdown`) se agregan en la etapa 4, y hasta entonces `reset_protection` responde que no está disponible. La sección 8 lista los nombres del firmware v1, para la migración.
+Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4. La sección 8 lista los nombres del firmware v1, para la migración.
 
 ## 1. Convenciones
 
@@ -169,7 +169,6 @@ Se comparan contra el máximo entre la temperatura ambiente y la máxima de celd
 | `cloud_timeout_ms` | ms | 30000 | 10000–120000 | Tiempo sin ThingsBoard para entrar en modo seguro |
 | `sensor_fail_count` | n | 3 | 1–10 | Lecturas fallidas seguidas para marcar un sensor como caído |
 | `bat_idle_current_a` | A | 2 | 0,5–10 | Corriente por debajo de la cual la batería se considera en standby (estados.md, 2.5) |
-| `thermal_rearm_ms` | ms | 300000 | 60000–3600000 | Tiempo mínimo antes de rearmar el apagado crítico |
 | `offgrid_confirm_ms` | ms | 5000 | 1000–30000 | Tiempo con o sin red antes de cambiar de estado (estados.md, 2.2). *Propuesto; a confirmar con Sebastián* |
 
 **Cómo se eligieron y qué relaciones se validan:**
@@ -177,7 +176,6 @@ Se comparan contra el máximo entre la temperatura ambiente y la máxima de celd
 - **`bms_timeout_ms` (5 s) < `inv_cfg_bms_timeout_s` (10 s).** El ESP32 detecta el BMS caído y pone las corrientes en 0 antes de que el inversor dispare su propia protección. El BMS manda datos varias veces por segundo, así que 5 s son varias tandas perdidas, no un frame suelto.
 - **`cloud_timeout_ms` (30 s).** El ESP32 detecta el corte de MQTT en unos 20 s (keepalive de 15 s). Con 30 s, un corte breve no lo saca del modo normal, y entra en modo seguro bastante antes de que ThingsBoard detecte la inactividad (hasta 2 minutos, thingsboard.md R1). En ese intervalo el cargador sigue con el límite normal y la red ya está en 35 kW, así que la batería aporta la diferencia por poco tiempo.
 - **`telemetry_period_ms` (máximo 60 s) y el `inactivityTimeout` de ThingsBoard (60 s).** ThingsBoard ve actividad cuando llega telemetría; si el período fuera más largo que el timeout de inactividad, marcaría al dispositivo como inactivo entre publicaciones. Por eso el rango del período se acota a 60 s, y debe cumplirse `inactivityTimeout ≥ 3 × telemetry_period_ms` (con el default de 20 s, exactamente 60 s).
-- **`thermal_rearm_ms` (5 min).** Tiempo para que el gabinete se enfríe de verdad antes de volver a encender, y para evitar que el inversor cicle.
 - **`offgrid_confirm_ms` (5 s).** Filtra microcortes sin demorar demasiado la reacción en isla. El inversor pasa a isla solo; esta demora afecta solo a cuándo el ESP32 aplica el límite de descarga en isla y avisa a ThingsBoard.
 - **`bat_idle_current_a` (2 A).** Por encima del error de medición y del consumo propio, pero bien por debajo de cualquier carga o descarga real.
 
@@ -205,7 +203,7 @@ Comandos puntuales que necesitan confirmación. El ESP32 responde si se pudo eje
 
 | Método | Parámetros | Descripción |
 | --- | --- | --- |
-| `reset_protection` | `{"target": "thermal" \| "gas"}` | Rearma una protección con latch. Se rechaza si la condición sigue activa |
+| `reset_protection` | `{"target": "thermal" \| "gas"}` | Rearma una protección con latch. Se rechaza si la condición sigue presente: para `thermal`, temperatura desconocida o no por debajo de `cool_pot_c`; para `gas`, detector sin respuesta o no en estado normal. Responde `{"ok": true\|false, "result": "reset" \| "condition still present" \| "protection not active" \| "unknown target"}` |
 
 ## 7. Presupuesto
 

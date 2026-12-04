@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "app/client_attributes.h"
+#include "app/control.h"
 #include "app/params_store.h"
 #include "app/shared_attributes.h"
 #include "credentials.h"
@@ -143,6 +144,11 @@ void publish_attributes(uint32_t now) {
 // --- Incoming messages ------------------------------------------------------
 
 void handle_shared_attributes(JsonObject obj) {
+    // The control leaves safe mode only with the configuration from
+    // ThingsBoard: a message (response or update) that includes limit_power
+    // (estados.md, 2.1).
+    if (!obj["limit_power"].isNull()) state->cloud.config_messages++;
+
     constexpr size_t MAX_ATTRS = PARAM_COUNT + 16;
     SharedAttribute attrs[MAX_ATTRS];
     char raw[MAX_ATTRS][24];
@@ -184,9 +190,10 @@ void handle_rpc(const char* request_id, JsonDocument& request) {
     const char* method = request["method"] | "";
     JsonDocument response;
     if (strcmp(method, "reset_protection") == 0) {
-        // The protections are added in stage 4.
-        response["ok"] = false;
-        response["error"] = "protections not implemented yet";
+        const char* target = request["params"]["target"] | "";
+        const ResetResult r = control_reset(*state, target);
+        response["ok"] = r == ResetResult::Done;
+        response["result"] = reset_result_text(r);
     } else {
         response["ok"] = false;
         response["error"] = "unknown method";
