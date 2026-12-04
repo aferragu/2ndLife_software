@@ -168,7 +168,7 @@ Rama de la API:
 
 Rama del proxy, desde el filtro del paso 1, para que nunca le lleguen las credenciales:
 
-6. **Script**: `{"maxPowerKw": msg.evse_limit_kw}`, con tipo de mensaje `POST_ATTRIBUTES_REQUEST`.
+6. **Script**: `{"maxPowerKw": msg.evse_limit_kw}`, con tipo de mensaje `POST_ATTRIBUTES_REQUEST` y **metadatos vacíos**. El mensaje que llega de R3 trae en los metadatos `scope = SERVER_SCOPE`, y *Save attributes* usa ese valor antes que el ámbito configurado en el nodo: si se dejan, `maxPowerKw` se guarda en el proxy como atributo de servidor, y EveMove no lo puede leer con el token del proxy.
 7. **Change Originator**: entidad relacionada por la relación `PowerLimitProxy`, dirección *From*.
 8. **Save attributes**, ámbito compartido.
 
