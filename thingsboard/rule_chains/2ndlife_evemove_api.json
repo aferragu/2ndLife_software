@@ -11,7 +11,7 @@
     }
   },
   "metadata": {
-    "version": 38,
+    "version": 39,
     "firstNodeIndex": 0,
     "nodes": [
       {
@@ -27,7 +27,7 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "TBEL",
-          "jsScript": "return msg.temperature > 20;",
+          "jsScript": "",
           "tbelScript": "return msg.evse_limit_kw != null && metadata.scope == \"SERVER_SCOPE\";"
         },
         "additionalInfo": {
