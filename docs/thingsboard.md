@@ -169,7 +169,7 @@ El valor llega a EveMove por dos caminos:
 
 Rama de la API:
 
-2. **Originator attributes**: trae a los metadatos los atributos de servidor `evemove_api_url`, `evemove_charge_box_id` y `evemove_charge_box_token`. ThingsBoard les agrega un prefijo según el ámbito (`ss_` para los de servidor); el nombre exacto se ve en el debug del nodo.
+2. **Originator attributes**: trae a los metadatos los atributos de servidor `evemove_api_url`, `evemove_charge_box_id` y `evemove_charge_box_token`. ThingsBoard les agrega un prefijo según el ámbito (`ss_` para los de servidor); el nombre exacto se ve en el debug del nodo. Si falta alguno, sale por *Failure*, que va al mismo log y a la misma alarma que una falla del POST (paso 5): sin credenciales no hay envío, y así se ve.
 3. **Script** (transformación): arma el cuerpo `{"chargeBoxId": metadata.ss_evemove_charge_box_id, "timestamp": <hora en ISO-8601>, "maxPowerKw": msg.evse_limit_kw}`.
 4. **REST API Call**: POST a `${ss_evemove_api_url}` con los encabezados `Content-Type: application/json` y `X-API-Key: ${ss_evemove_charge_box_token}`. El token va en el encabezado, tomado de los metadatos, y nunca entra en el cuerpo del mensaje. Espera la respuesta hasta 5 s.
 5. **Resultado**: la salida *Success* va a un log y a *Clear alarm* `EveMove API Write Fail`; la salida *Failure*, a un log y a *Create alarm* del mismo tipo (mayor). Como el POST sale solo cuando el límite cambia, un envío fallido no se reintenta hasta el próximo cambio: la alarma hace que se vea. Mientras tanto, EveMove puede leer el valor correcto del proxy.

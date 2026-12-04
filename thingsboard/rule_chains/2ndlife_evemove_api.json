@@ -11,7 +11,7 @@
     }
   },
   "metadata": {
-    "version": 36,
+    "version": 37,
     "firstNodeIndex": 0,
     "nodes": [
       {
@@ -317,6 +317,16 @@
         "fromIndex": 2,
         "toIndex": 1,
         "type": "Success"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 5,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 9,
+        "type": "Failure"
       },
       {
         "fromIndex": 3,
