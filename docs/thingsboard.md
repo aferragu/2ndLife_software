@@ -328,6 +328,7 @@ Es para monitoreo, no para facturación, que se hace por otro lado. Si el ESP32 
 ## 5. Pendientes
 
 - Eficiencia del inversor en R3 (0,95, fija en el script), con Sebastián.
+- Alias de los dashboards: el perfil del dispositivo y el proxy tienen en ThingsBoard otros nombres que `2ndLife EMS` y `EVEmove_PowerLimit_Public`. Unificar los nombres (en ThingsBoard o en los alias de los JSON).
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
 - Con EveMove (R4): modo seguro de 35 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
