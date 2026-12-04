@@ -255,39 +255,62 @@ Las alarmas de gas y temperatura crítica no se limpian solas: el ESP32 mantiene
 
 ## 4. Dashboards
 
-Dos dashboards, para separar quién mira de quién modifica: el de monitoreo es de solo lectura y el de configuración requiere permisos de administrador. Ambos se construyen exclusivamente con las keys de [telemetria.md](telemetria.md).
+Dos dashboards que se usan a la vez, uno al lado del otro, sin repetir contenido:
+
+- **Monitoreo** (`thingsboard/dashboard_monitoreo.json`): la operación normal, el que se vigila en el día a día.
+- **Testing** (`thingsboard/dashboard_testing.json`): solo lo que hace falta para seguir el control durante las pruebas y que no está en el de monitoreo.
+
+Ninguno edita parámetros: los atributos compartidos y de servidor se cambian a mano en la pestaña de atributos del dispositivo. Ambos se construyen exclusivamente con las keys de [telemetria.md](telemetria.md) y de la sección 2.1. Parten del dashboard anterior (`dashboard2.json`, firmware v1), con las keys actualizadas según telemetria.md, sección 8; los dashboards anteriores se borran del repositorio.
+
+*Estado:* diseño acordado, falta armarlos.
 
 ### 4.1 Monitoreo
 
 | Panel | Contenido | Keys |
 | --- | --- | --- |
-| Estado general | Indicadores de estado | `active` (servidor), `off_grid`, `sys_safe_mode`, `bat_state`, `inv_running`, `inv_grid_tied`, `inv_shutdown`, `sys_thermal_state` |
+| Estado | Indicadores | `active` (servidor), `off_grid`, `sys_safe_mode`, `bat_state`, `inv_running`, `inv_grid_tied`, `inv_shutdown`, `sys_thermal_state` |
 | Salud de las fuentes | Indicadores verde/rojo | `bms_data_ok`, `inv_comm_ok`, `env_sensor_ok`, `gas_sensor_ok` |
 | Protecciones | Indicadores | `prot_temp_high`, `prot_temp_critical`, `prot_gas`, `prot_soc_min`, `prot_soc_min_offgrid` |
-| Alarmas activas | Tabla de alarmas | Alarmas de R7 |
-| Potencias | Gráfico temporal | `grid_p_kw`, `inv_p_kw`, `inv_dc_p_kw`; referencias `grid_import_kw` y `evse_limit_kw` |
-| Batería | Valores actuales | `bms_soc_pct`, `bms_soh_pct`, `bms_voltage_v`, `bms_current_a` |
-| Batería | Gráfico temporal | `bms_soc_pct`, `bms_current_a`, `bms_cell_v_max`, `bms_cell_v_min` |
-| Límites de corriente | Gráfico temporal | `charge_current_a` (pedida por R5), `bms_max_charge_a`, `inv_charge_limit_a` (aplicada); `bms_max_discharge_a`, `inv_discharge_limit_a` (aplicada) |
-| Temperaturas | Gráfico temporal | `bms_temp_cell_max_c`, `bms_temp_cell_min_c`, `env_temp_c`; referencias `cool_on_c`, `cool_pot_c`, `cool_critical_c` |
-| Red | Gráfico temporal | `grid_v_a`, `grid_v_b`, `grid_v_c`, `grid_i_a`, `grid_i_b`, `grid_i_c`, `grid_freq_hz` |
+| Alarmas activas | Tabla de alarmas | Alarmas de R7, `EMS Inactive`, `EveMove API Write Fail` |
+| Potencias | Tres gauges, 0 a 60 kW | Inversor (`inv_p_kw`), red (`grid_p_kw`) y cargador (`grid_p_kw + inv_p_kw`, calculado en el widget: el cargador es el único consumo del sitio y no se mide) |
+| Potencias | Gráfico temporal | `grid_p_kw`, `inv_p_kw`; referencias `grid_import_kw` y `evse_limit_kw` |
+| Energía | Valores del período elegido | Suma de `energy_evse_kwh`, `energy_grid_kwh` y `energy_battery_kwh` (sección 4.3) |
+| Batería | Valores actuales y nivel | `bms_soc_pct`, `bms_soh_pct`, `bms_voltage_v`, `bms_current_a` |
+| Batería | Gráfico temporal | `bms_soc_pct`, `bms_current_a` |
+| Red | Valores actuales | `grid_v_a`, `grid_v_b`, `grid_v_c`, `grid_i_a`, `grid_i_b`, `grid_i_c`, `grid_freq_hz` |
 | Gabinete | Valores actuales | `env_temp_c`, `env_hum_pct` |
-| Diagnóstico | Valores actuales | `bms_fault`, `bms_alarm`, `bms_protection`, `inv_fault`, `inv_alarm`, `bms_charge_forbidden`, `bms_discharge_forbidden` |
+| Rearme | Botones RPC | `reset_protection` con `thermal` y con `gas`, mostrando la respuesta del ESP32 |
 
-### 4.2 Configuración
+El rearme va en este dashboard porque es una acción de la operación normal: después de un gas o una temperatura crítica alguien tiene que poder rearmar sin entrar a la configuración del dispositivo.
 
-| Panel | Contenido |
-| --- | --- |
-| Operación | Edición de `grid_import_kw`, `safe_ongrid_kw`, `safe_offgrid_kw`, `soc_min_pct`, `soc_min_offgrid_pct`, `inv_max_discharge_a`; `evse_max_kw` (atributo de servidor) |
-| Rampa de carga | Edición de `V1`, `V2`, `I_MAX`, `I_MIN`, `charge_current_deadband_a` (atributos de servidor) |
-| Térmicos | Edición de `cool_on_c`, `cool_off_c`, `cool_pot_c`, `cool_critical_c` |
-| Tiempos | Edición de `telemetry_period_ms` y los tiempos de la sección 5.3 de telemetria.md |
-| Inversor | Edición de los `inv_cfg_*` |
-| Rechazos | Último valor de `sys_config_rejected` |
-| Rearme | Botones RPC `reset_protection` para `thermal` y `gas`, con la respuesta del ESP32 |
-| Versiones | `sys_fw_version`, `inv_fw_version`, `bms_charge_cutoff_v`, `bms_discharge_cutoff_v` |
+*A verificar en el banco de la etapa 5:* los signos de `grid_p_kw` e `inv_p_kw`, de los que dependen el gauge del cargador y las energías.
 
-Los dashboards actuales (carpeta `thingsboard/`) se reemplazan por estos.
+### 4.2 Testing
+
+| Panel | Contenido | Keys |
+| --- | --- | --- |
+| Límite del cargador (R3, R4) | Valores y gráfico | `evse_mode`, `evse_limit_kw`, `evse_max_kw`; `maxPowerKw` del proxy, para comparar con lo enviado |
+| Corrientes (R5 y resolvedor) | Gráfico temporal | Carga: `charge_current_a` (pedida), `bms_max_charge_a`, `inv_charge_limit_a` (aplicada). Descarga: `inv_max_discharge_a`, `bms_max_discharge_a`, `inv_discharge_limit_a` (aplicada) |
+| Rampa | Gráfico temporal | `bms_cell_v_max`, `bms_cell_v_min`; referencias `V1`, `V2` |
+| Temperaturas | Gráfico temporal | `bms_temp_cell_max_c`, `bms_temp_cell_min_c`, `env_temp_c`; referencias `cool_on_c`, `cool_pot_c`, `cool_critical_c` |
+| Códigos | Valores actuales | `bms_fault`, `bms_alarm`, `bms_protection`, `inv_fault`, `inv_alarm`, `bms_charge_forbidden`, `bms_discharge_forbidden` |
+| Configuración | Valores actuales | `sys_config_rejected`, `sys_fw_version`, `inv_fw_version`, `bms_charge_cutoff_v`, `bms_discharge_cutoff_v` |
+| Parámetros vigentes | Tabla de solo lectura | Atributos compartidos de telemetria.md, sección 5 |
+| Inversor (opcionales) | Valores y gráfico | `inv_v_*`, `inv_i_*`, `inv_p_*_kw`, `inv_freq_hz`, `inv_q_kvar`, `inv_dc_v`, `inv_dc_a`, solo si el firmware se compila con los opcionales |
+
+### 4.3 Energía
+
+Tres energías por hora, calculadas en ThingsBoard con un **campo calculado de agregación de series temporales** (*Time series data aggregation*, ThingsBoard 4.3) del perfil del dispositivo, sin script:
+
+| Key | Cálculo por hora | Para qué sirve |
+| --- | --- | --- |
+| `energy_evse_kwh` | promedio de `grid_p_kw + inv_p_kw` | Energía entregada al cargador |
+| `energy_grid_kwh` | promedio de `grid_p_kw` | Energía tomada de la red |
+| `energy_battery_kwh` | promedio de `inv_p_kw` | Energía aportada por la batería |
+
+El promedio de la potencia en kW durante una hora es la energía de esa hora en kWh. El campo guarda un valor por hora como telemetría, y el dashboard los suma en el período elegido (hoy, el mes, desde siempre): esa suma es el acumulador.
+
+Es para monitoreo, no para facturación, que se hace por otro lado. Si el ESP32 deja de publicar durante una hora, el promedio usa solo los datos que llegaron y el valor de esa hora puede quedar desviado.
 
 ## 5. Pendientes
 
