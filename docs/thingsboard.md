@@ -40,7 +40,7 @@ Las reglas escriben otros dos atributos de servidor, que no se cargan a mano:
 
 ### 2.2 Atributos compartidos
 
-Los que lista [telemetria.md](telemetria.md), sección 5, con los valores acordados. Se editan desde el dashboard de configuración (sección 4.2). El widget de edición aplica los mismos rangos que el firmware, como primera barrera; la validación del ESP32 es la que manda.
+Los que lista [telemetria.md](telemetria.md), sección 5, con los valores acordados. Los carga `tb_init_device.sh` (sección 2.3) y se cambian a mano en la pestaña de atributos del dispositivo. El ESP32 valida cada valor contra su rango; si lo rechaza, lo informa en `sys_config_rejected`.
 
 ### 2.3 Scripts de carga y limpieza
 
@@ -60,6 +60,100 @@ En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard co
 - **`params_json.py`** imprime los atributos compartidos del firmware en JSON. Lo usa `tb_init_device.sh`; sirve también para mirar los defaults.
 
 Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device.sh`.
+
+### 2.4 Instalación desde cero
+
+Pasos para dejar un sistema funcionando en una cuenta de ThingsBoard vacía (o en una que ya tiene otros dispositivos) con los archivos de la carpeta `thingsboard/` del repositorio. Hace falta ThingsBoard 4.3 o posterior, por las reglas de alarma y los campos calculados, y una computadora con `bash`, `curl` y `python3`. Los pasos con interfaz se hacen con un usuario administrador del tenant.
+
+**1. Perfil del dispositivo.** En *Device profiles*, crear el perfil **`2ndLife EMS`**, transporte por defecto. Todavía sin cadena de reglas. Los dashboards buscan el dispositivo por este nombre (sección 4).
+
+**2. Cadenas de reglas.** En *Rule chains*, importar en este orden:
+
+1. `rule_chains/2ndlife_evemove_api.json` (R4).
+2. `rule_chains/2ndlife_ems.json` (R1 y el resto de la Root). Al importarla, abrir el nodo *To EveMove API* y volver a elegir como destino la cadena `2ndLife EveMove API`: la exportación la guarda por su identificador interno, que cambia de una cuenta a otra. Guardar.
+
+Después, en el perfil `2ndLife EMS`, elegir `2ndLife EMS` como *Default rule chain*. Ojo con el límite de cadenas del plan (sección 3).
+
+**3. Dispositivo proxy de EveMove.** En *Devices*, crear **`EVEmove_PowerLimit_Public`** (puede quedar en el perfil por defecto). Su token de acceso es el que se le da a EveMove para leer `maxPowerKw` (R4). No hace falta cargarle nada: la regla escribe `maxPowerKw` en el primer envío.
+
+**4. Dispositivo del equipo.** En *Devices*, crear el dispositivo con el perfil `2ndLife EMS`. Anotar:
+
+- su **ID** (*Copy device Id*) y el del proxy, para los scripts;
+- su **token de acceso** (*Copy access token*), que va como `TB_ACCESS_TOKEN` en `include/credentials.h` del firmware.
+
+**5. JWT.** En el perfil del usuario, *Copy JWT token*. Para no pegarlo en cada script, se puede dejar en la variable de la terminal (el script le saca el `Bearer`). Si la cuenta no está en `https://thingsboard.cloud`, definir también `TB_URL`:
+
+```bash
+cd thingsboard
+read -r -s -p "JWT: " TB_JWT; export TB_JWT; echo
+# export TB_URL=https://eu.thingsboard.cloud   # solo si corresponde
+```
+
+El JWT vence en unas horas; si un script dice que venció, se copia uno nuevo.
+
+**6. Configuración del dispositivo.**
+
+```bash
+./tb_init_device.sh <ID_DEL_EQUIPO> <ID_DEL_PROXY>
+```
+
+Carga los 28 atributos compartidos, los atributos de servidor (inactividad, rampa, `evse_max_kw`) y la relación `PowerLimitProxy` con el proxy. Pide la URL de la API de EveMove y las credenciales del cargador (estas sin mostrarlas); se obtienen de EveMove. Tiene que terminar sin avisos.
+
+**7. Alarmas** (R7):
+
+```bash
+./tb_set_alarms.sh <ID_DEL_EQUIPO>
+```
+
+Las 17 reglas aparecen en *Alarms → Alarm rules*, asignadas al perfil.
+
+**8. Campos calculados** (R3, R5, potencia del cargador y energías):
+
+```bash
+./tb_set_calculated_fields.sh --test-only <ID_DEL_EQUIPO>   # tiene que decir 18 ok
+./tb_set_calculated_fields.sh <ID_DEL_EQUIPO>
+```
+
+En el perfil, pestaña *Calculated fields*, quedan 4.
+
+**9. Dashboards:**
+
+```bash
+./tb_set_dashboards.sh
+```
+
+Aparecen *2ndLife - Monitoreo* y *2ndLife - Testing*.
+
+**10. Prueba sin el ESP32.** Con el token del dispositivo se simula al ESP32: unos atributos de estado y un mensaje de telemetría.
+
+```bash
+TOKEN=<token del equipo>
+TB=${TB_URL:-https://thingsboard.cloud}
+curl -sS -X POST "$TB/api/v1/$TOKEN/attributes" -H "Content-Type: application/json" \
+  -d '{"off_grid": false, "inv_shutdown": false, "prot_temp_high": false, "bms_data_ok": true}'
+curl -sS -X POST "$TB/api/v1/$TOKEN/telemetry" -H "Content-Type: application/json" \
+  -d '{"grid_p_kw": 40, "inv_p_kw": 12, "bms_voltage_v": 350, "inv_discharge_limit_a": 30}'
+```
+
+Lo que tiene que pasar:
+
+- `evse_mode` = `NORMAL` (R1, por la actividad) y `evse_limit_kw` = 49 (R3: 40 + 30 × 350 / 1000 × 0,95 = 49,98, hacia abajo);
+- un POST a EveMove con `maxPowerKw` = 49 (se ve en el log del nodo *Call EVEMOVE*) y `maxPowerKw` = 49 en el proxy;
+- `evse_p_kw` = 52 en la telemetría y en el gauge del cargador;
+- unos 2 minutos sin mandar nada: `evse_mode` = `SAFE`, `evse_limit_kw` = 35 y la alarma `EMS Inactive`.
+
+**11. Limpieza.** La prueba deja datos que no son reales. Borrarlos y volver a cargar la configuración:
+
+```bash
+./tb_clear_device.sh <ID_DEL_EQUIPO>
+./tb_init_device.sh <ID_DEL_EQUIPO> <ID_DEL_PROXY>   # Enter en las tres preguntas de EveMove
+```
+
+Las energías de la hora de la prueba se escriben recién cuando la hora cierra (más un minuto): si quedan, se borran después. Las alarmas de la prueba se pueden borrar desde la pestaña *Alarms* del dispositivo.
+
+**12. ESP32.** Poner el token del paso 4 en `credentials.h`, compilar y flashear. Al conectarse: `evse_mode` = `NORMAL`, `sys_config_rejected` vacío, y los dashboards con datos reales.
+
+**Debug.** Al terminar, apagar el debug de los nodos de las cadenas: con el debug activo, ThingsBoard guarda el token de EveMove en los eventos (R4).
 
 ## 3. Cadenas de reglas
 
