@@ -222,14 +222,16 @@ Comandos puntuales que necesitan confirmación. El ESP32 responde si se pudo eje
 
 Límite de ThingsBoard Cloud por dispositivo: 15.000 data points de telemetría por hora. La cuenta es: data points por hora = keys × 3600 / período en segundos.
 
-| Configuración | Keys | Período 20 s | Período 10 s |
-| --- | --- | --- | --- |
-| Solo campos obligatorios | 30 | 5.400 | 10.800 |
-| Con todos los opcionales | 43 | 7.740 | 15.480 (**pasa el límite**) |
+| Configuración | Keys | Período 20 s | Período 15 s | Período 10 s |
+| --- | --- | --- | --- | --- |
+| Solo campos obligatorios | 30 | 5.400 | 7.200 | 10.800 |
+| Con todos los opcionales | 43 | 7.740 | 10.320 | 15.480 (**pasa el límite**) |
 
 Se publican 4 mensajes por período: unos 720 mensajes por hora a 20 s.
 
-Regla: con todos los opcionales habilitados, el período no puede bajar de 10,4 s (solo con los obligatorios, de 7,2 s); conviene dejar margen sobre esos valores. El rango de `telemetry_period_ms` empieza en 10 s, así que **con los opcionales habilitados no hay que bajarlo de 11 s**. Los opcionales están deshabilitados por defecto (sección 1). Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
+Regla: con todos los opcionales habilitados, el período no puede bajar de 10,4 s (solo con los obligatorios, de 7,2 s); conviene dejar margen sobre esos valores. El rango de `telemetry_period_ms` empieza en 10 s, así que **con los opcionales habilitados no hay que bajarlo de 11 s**. Los opcionales están deshabilitados por defecto (sección 1).
+
+*A confirmar con Sebastián:* si los opcionales se habilitan desde esta etapa. El período de operación previsto es de 15 s, y con todos los opcionales queda en 10.320 data points por hora, dentro del límite. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
 
 ## 8. Migración desde el firmware actual
 
