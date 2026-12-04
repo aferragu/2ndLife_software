@@ -13,6 +13,7 @@ Este documento reúne análisis hechos en conversaciones anteriores. Los archivo
 | `Test 01` a `Test 07.txt` | Logs del mismo sniffer durante las pruebas de la sección 5 | Media |
 | `Inicializacion_20052026_1450.txt` | Log de otra herramienta | Baja: las líneas de eco aparecen corridas (cada "Write addr: X" seguido de un eco de otra dirección). El `.pcapng` muestra que el eco real coincide; es un defecto del registrador |
 | Planilla de pruebas | Resultados anotados a mano de los tests 1 a 7 | Ver sección 5 |
+| `Sniffeo_Debugging_04122026.txt` | Log del mismo sniffer, unos 86 s en dos tramos (antes y después de reiniciar el EMS). EMS del fabricante, con el inversor **sin responder** | Media para lo que escribe el EMS; los tiempos no sirven (sección 9) |
 
 ## 2. Escrituras del EMS
 
@@ -143,4 +144,33 @@ Lo que el firmware hace distinto de lo que muestran las capturas. Si algo falla 
 | 655 (pase automático a isla) | No lo escribe | Siempre 0 (automático) | v1 lo dejó en 1 en el banco, y el inversor guarda el valor |
 | 324, 331, 339 (timeouts de BMS y EMS) | No los escribe | Como el resto de la configuración | Protección si el ESP32 deja de escribir (estados.md, 4.3) |
 | 758 (modo de despacho) | No lo escribe | Como el resto de la configuración, `inv_cfg_grid_sched_mode` | Lo configuraba v1 |
+
+## 9. Captura del 4 de diciembre (inversor sin responder)
+
+Captura tomada mientras el inversor no respondía a nadie, ni al EMS original; probablemente por una resistencia de terminación de más en el bus. En los 86 s no hay ninguna respuesta del inversor: el EMS manda cada pedido, espera su timeout (unos 100 ms) y sigue. La única línea "Slave" del log es un error del sniffer: en la función 06 el pedido y la respuesta son idénticos y el registrador no puede distinguirlos.
+
+**Lo que coincide con las secciones 2 a 4:**
+
+- Reescribe la configuración en cada ciclo: 341 = 1, 652 = 0, 795 = 0, 656 = 0.
+- 329 = 1, 334 = 1 y 351 = 2, periódicos.
+- Bloque de batería: escribe solo 6003, 6005 y 6006.
+- Orden del ciclo: 6003, 6005, 6006, 763, 764, 341, 652, 873, 795, 656 y, cuando aparece, 650 = 1 al final.
+- Lee los mismos bloques de la sección 3.
+
+**Lo que cambia:**
+
+| Qué | Antes | 4 de diciembre | Comentario |
+| --- | --- | --- | --- |
+| 873 | 1 (bit 0) | **4 (bit 2)** | Según la tabla V3.0: bit 0 = autoconsumo con el 353 como objetivo de red; bit 2 = prioridad de venta a la red (reservado). Con el bit 0 en 0, el inversor no usa el 353 |
+| 353 | En cada ciclo | **No lo escribe** | Coherente con el 873 sin el bit 0. El EMS está configurado en otro modo de trabajo |
+| 763 | 1500 (150 A) | 810 (81 A) | |
+| 764 | 0 | 240 (24 A) | Igual al 6005: el EMS pasa al 764 el límite de carga del bloque de batería, como hace el firmware v2 |
+| 6003, 6005, 6006 | 1000, 0, 1500 | 550, 240, 1500 | SOC 55,0 %, carga 24 A, descarga 150 A |
+| Lectura del 0 | 22 registros | 16 registros | |
+| Lecturas del 17 y del 650 | Sin cantidad registrada | 5 y 12 registros | Completa la tabla de la sección 3 |
+| 650 = 1 | En cada ciclo | Recién a los 20 s del primer tramo y a los 28 s del reinicio del EMS; después, en cada ciclo | Puede ser por la falta de respuestas; no alcanza para sacar conclusiones |
+
+**Tiempos:** el ciclo dura 1,3 a 1,4 s y 329/334/351 se repiten cada unos 13 s, contra 1 s y 10 s en las capturas anteriores. Es el efecto de esperar el timeout en cada pedido sin respuesta: no indica un cambio en el EMS.
+
+**Para el firmware:** nada que cambiar. El firmware escribe 873 = `inv_cfg_anti_backflow` (1 por defecto) y controla la red con el 353, que es el modo de las capturas anteriores. Si el EMS se vuelve a usar con el inversor, hay que tener en cuenta que quedó en otro modo.
 
