@@ -112,6 +112,12 @@ Es la única comunicación que **nunca se probó con el equipo**: la dirección 
 
 Si da `response timed out`, la alarma no contestó nada: es cableado o configuración, no el registro. Revisar en este orden: DE **y** RE puenteados al GPIO 25 (si DE queda suelto, el módulo nunca transmite), A y B invertidos, la dirección, la velocidad y la paridad configuradas en la alarma (el firmware usa 1, 9600, 8N1).
 
+**Si sigue sin contestar: `hil_gas_scan`.** Recorre las velocidades 2400 a 115200, las tramas 8N1, 8E1, 8O1 y 8N2 y las direcciones 1 a 10, con una lectura de la función 03 en el registro 7000, y muestra todo lo que vuelve. Tarda alrededor de un minuto por vuelta.
+
+- `DETECTOR FOUND` (respuesta válida o excepción Modbus): el detector está ahí, con esa velocidad, trama y dirección. Una excepción solo dice que el registro o la función no son los correctos; la comunicación anda.
+- `bad CRC`: algo contesta, pero la velocidad o la trama probablemente no coinciden.
+- Nada en toda la vuelta: cableado, alimentación, o el detector no habla Modbus RTU.
+
 ## 6. Inversor (`hil_inverter`)
 
 **Qué hace.** Solo lecturas. Lee la versión una vez, los registros 32 y 52 cada 2 s, y los bloques AC, DC y red cada 10 s. Muestra cuánto tarda cada transacción.
