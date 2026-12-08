@@ -122,7 +122,7 @@ Si da `response timed out`, la alarma no contestó nada: es cableado o configura
 - [ ] Tiempos por transacción: decenas de milisegundos. Anotar mínimo, promedio y máximo.
 - [ ] **Registro 52, bit 13:** con la red conectada debe dar `grid present 1`. Si se puede cortar la red de forma segura, debe pasar a 0. Si da al revés, la versión en chino de la tabla está mal y hay que invertir `inverter_grid_present()`.
 - [ ] Potencias, tensiones y frecuencia razonables, comparadas con la pantalla del inversor.
-- [ ] La llave R-EMS RTU del inversor en ON.
+- [ ] La llave R-EMS RTU del inversor: ver "RS485: problemas abiertos" (con el EMS original va en OFF; con nuestro módulo, a determinar).
 
 ## 7. Firmware completo
 
@@ -145,6 +145,56 @@ Con todo verificado, el firmware (`pio run -e esp32 -t upload -t monitor`) muest
 | | | | |
 
 ---
+
+## RS485: problemas abiertos (8 de diciembre)
+
+Ninguno de los dos buses RS485 lee con nuestros módulos. Hasta resolverlo no se puede probar el firmware completo con el inversor ni con la alarma de gas. El CAN no está afectado: el BMS lee bien con el módulo a 5 V (confirmado el 8 de diciembre).
+
+### Lo que se sabe
+
+| Bus | Hechos |
+| --- | --- |
+| **Inversor** | Le contesta al **EMS original** (sniffer el 8 de diciembre), así que el inversor, su puerto `RTU EMS` y su configuración (dirección 1, 115200) están bien. Con nuestro módulo el pedido **sale completo e idéntico** al del EMS (por ejemplo, registro 32, cantidad 1) y el inversor **no contesta**: `response timed out` (unos 2009 ms, el timeout completo de la biblioteca: no vuelve ni un byte). Se probó con el módulo a 5 V y a 3,3 V, alimentado de la misma fuente que el EMS, con A y B verificados |
+| **Gas** | **Nunca leyó**, ni con la v1 ni ahora. `response timed out` con los dos módulos MAX485 (también con el del inversor) y a 5 V y 3,3 V. La dirección (1), la velocidad (9600 8N1) y los registros (7000–7015) salen del código de la v1 y nunca se confirmaron con el equipo |
+| **Código** | La parte Modbus de la v1 (la de Nicolás) y la actual son iguales: mismos pines (inversor TX 17, RX 16, DE/RE 4; gas TX 27, RX 26, DE/RE 25), velocidades, direcciones, manejo del DE/RE y biblioteca (ModbusMaster 2.0.1). La diferencia está en el hardware o en el armado |
+| **Cableado del ESP32** | DI al GPIO 27, RO al 26, DE y RE juntos al 25 (gas); ídem 17, 16 y 4 (inversor), en las patas marcadas P27, etc., de la placa de expansión |
+
+**Tensión entre A y B en reposo** (tester, bus con poco tráfico): **decenas de mV con el EMS original, unos 3 mV con nuestro módulo.** La norma pide al menos 200 mV en reposo para que los receptores distingan el reposo del ruido.
+
+**Registro del 2 de diciembre:** dice que con el inversor "algunas lecturas responden". No es seguro que haya leído: en ese momento RE estaba a GND y DE sin puentear.
+
+### Hipótesis principal: falta polarización
+
+Entre tramas nadie transmite, y lo que mantiene la línea en reposo (A por encima de B) son resistencias de polarización. Con unos 3 mV, el receptor del inversor ve ruido, se desincroniza y no reconoce el comienzo del pedido, aunque el pedido salga perfecto. Explica a la vez:
+
+- que con el EMS ande y con nuestro módulo no, con la trama idéntica: el EMS trae algo de polarización; nuestro módulo trae una resistencia de 120 Ω que tira el reposo a casi cero y, como mucho, una polarización débil;
+- que la llave R-EMS en ON haya dejado mudo al inversor también con el EMS (4 de diciembre): sumó 120 Ω y bajó todavía más el reposo;
+- que el gas no conteste nunca: mismo tipo de módulo;
+- que `hil_inverter` "oscilara" antes.
+
+No explica todo con certeza: el EMS también da menos de 200 mV y anda. Por eso hay que probarlo.
+
+### La llave R-EMS RTU del inversor
+
+Conecta una resistencia de 120 Ω entre A y B en el inversor.
+
+- **Con el EMS original: OFF** (confirmado el 4 de diciembre: en ON el inversor dejó de responder).
+- **Con nuestro módulo: a determinar.** Con la hipótesis de la polarización, en ON empeora (agrega carga sin agregar polarización); la propuesta es OFF y polarización en nuestro módulo. Se decide con la prueba del paso 4 del plan.
+
+### Plan
+
+Cada paso descarta algo antes de pasar al siguiente.
+
+1. **Nicolás:** si le anduvo el inversor (y el gas) y cómo: qué módulo, alimentación (5 o 3,3 V), si le sacaron la resistencia de 120 Ω o agregaron otras, a qué bornes del inversor, con o sin el EMS, posición de la llave R-EMS, cable, masa. Fotos si tiene.
+2. **Patas de la placa de expansión:** con el tester en continuidad, de P27 al pin GPIO27 del módulo ESP32; ídem P26, P25, P17, P16 y P4.
+3. **Cada módulo:** chip (MAX485 va a 5 V), alimentación, DE y RE juntos al pin correcto, GND común con el equipo, A y B en los bornes correctos (fila `RTU EMS` del inversor; bornera del detector). Anotar las resistencias que trae soldadas cerca de A y B (una de 120 Ω marcada "121" y otras dos hacia VCC y GND).
+4. **Polarización:** agregar a nuestro módulo una resistencia de 1 kΩ de A a 5 V y otra de 1 kΩ de B a GND (en bornes o protoboard, sin soldar). Medir A–B en reposo: tiene que pasar los 200 mV (unos 280 mV con los 120 Ω del módulo). Probar `hil_inverter` con la llave R-EMS en OFF.
+5. **Si sigue sin contestar:** usar el adaptador USB-RS485 como maestro desde una PC (QModMaster o Modbus Poll: 115200 8N1, dirección 1, función 03, registro 32, cantidad 1) en los mismos A y B. Si el inversor le contesta a la PC, el problema está en nuestro ESP32 y módulo: osciloscopio en DI (17) y DE (4), y en A–B. Si no le contesta, en el bus o el punto de conexión.
+6. **Gas:** con el bus del inversor resuelto, aplicar lo mismo al módulo del gas. Conseguir marca y modelo del detector y su manual: si habla Modbus RTU, dirección, velocidad, paridad y registros.
+
+### Qué se puede probar mientras tanto
+
+El firmware de la etapa 4 no escribe en el inversor. De la parte 2, **E1 a E7 no dependen del RS485**. Quedan bloqueados **E8** (gas) y **E9** (red e isla).
 
 # Parte 2 — Firmware de la etapa 4 (control en seco)
 
