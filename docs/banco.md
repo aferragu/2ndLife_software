@@ -154,7 +154,7 @@ Ninguno de los dos buses RS485 lee con nuestros módulos. Hasta resolverlo no se
 
 | Bus | Hechos |
 | --- | --- |
-| **Inversor** | Le contesta al **EMS original** (sniffer el 8 de diciembre), así que el inversor, su puerto `RTU EMS` y su configuración (dirección 1, 115200) están bien. Con nuestro módulo el pedido **sale completo e idéntico** al del EMS (por ejemplo, registro 32, cantidad 1) y el inversor **no contesta**: `response timed out` (unos 2009 ms, el timeout completo de la biblioteca: no vuelve ni un byte). Se probó con el módulo a 5 V y a 3,3 V, alimentado de la misma fuente que el EMS, con A y B verificados |
+| **Inversor** | Le contesta al **EMS original** (sniffer el 8 de diciembre), así que el inversor, su puerto `RTU EMS` y su configuración (dirección 1, 115200) están bien. Con nuestro módulo el pedido **sale completo e idéntico** al del EMS (por ejemplo, registro 32, cantidad 1) y el inversor **no contesta**: `response timed out` (unos 2009 ms, el timeout completo de la biblioteca: no vuelve ni un byte). Se probó con el módulo a 5 V y a 3,3 V, con A y B verificados, alimentando el ESP32 de la misma fuente que el EMS y también desde la PC (otra masa). El sniffer estaba **en los bornes del inversor**, en otra PC: el pedido **llega** bien hasta el inversor |
 | **Gas** | **Nunca leyó**, ni con la v1 ni ahora. `response timed out` con los dos módulos MAX485 (también con el del inversor) y a 5 V y 3,3 V. La dirección (1), la velocidad (9600 8N1) y los registros (7000–7015) salen del código de la v1 y nunca se confirmaron con el equipo |
 | **Código** | La parte Modbus de la v1 (la de Nicolás) y la actual son iguales: mismos pines (inversor TX 17, RX 16, DE/RE 4; gas TX 27, RX 26, DE/RE 25), velocidades, direcciones, manejo del DE/RE y biblioteca (ModbusMaster 2.0.1). La diferencia está en el hardware o en el armado |
 | **Cableado del ESP32** | DI al GPIO 27, RO al 26, DE y RE juntos al 25 (gas); ídem 17, 16 y 4 (inversor), en las patas marcadas P27, etc., de la placa de expansión |
@@ -174,6 +174,12 @@ Entre tramas nadie transmite, y lo que mantiene la línea en reposo (A por encim
 
 No explica todo con certeza: el EMS también da menos de 200 mV y anda. Por eso hay que probarlo.
 
+**Por qué el sniffer entiende la trama y el inversor no:** los adaptadores USB-RS485 modernos suelen traer receptores *fail-safe*, que con la línea en 0 V interpretan reposo y decodifican bien. Un receptor más viejo, como el que puede tener el inversor, con 0 V queda en zona indefinida.
+
+**Otra posibilidad:** espacios de tiempo entre bytes dentro de la trama, que el sniffer tolera (espera hasta 1,85 ms) y el inversor no. Solo se ve con osciloscopio.
+
+**A confirmar:** si el EMS estaba físicamente desconectado del bus durante las pruebas con nuestro módulo, o solo apagado (un transceptor apagado pero conectado puede cargar la línea). Y si alguna vez el inversor le contestó a nuestros módulos: puede que nunca haya andado.
+
 ### La llave R-EMS RTU del inversor
 
 Conecta una resistencia de 120 Ω entre A y B en el inversor.
@@ -188,9 +194,11 @@ Cada paso descarta algo antes de pasar al siguiente.
 1. **Nicolás:** si le anduvo el inversor (y el gas) y cómo: qué módulo, alimentación (5 o 3,3 V), si le sacaron la resistencia de 120 Ω o agregaron otras, a qué bornes del inversor, con o sin el EMS, posición de la llave R-EMS, cable, masa. Fotos si tiene.
 2. **Patas de la placa de expansión:** con el tester en continuidad, de P27 al pin GPIO27 del módulo ESP32; ídem P26, P25, P17, P16 y P4.
 3. **Cada módulo:** chip (MAX485 va a 5 V), alimentación, DE y RE juntos al pin correcto, GND común con el equipo, A y B en los bornes correctos (fila `RTU EMS` del inversor; bornera del detector). Anotar las resistencias que trae soldadas cerca de A y B (una de 120 Ω marcada "121" y otras dos hacia VCC y GND).
-4. **Polarización:** agregar a nuestro módulo una resistencia de 1 kΩ de A a 5 V y otra de 1 kΩ de B a GND (en bornes o protoboard, sin soldar). Medir A–B en reposo: tiene que pasar los 200 mV (unos 280 mV con los 120 Ω del módulo). Probar `hil_inverter` con la llave R-EMS en OFF.
-5. **Si sigue sin contestar:** usar el adaptador USB-RS485 como maestro desde una PC (QModMaster o Modbus Poll: 115200 8N1, dirección 1, función 03, registro 32, cantidad 1) en los mismos A y B. Si el inversor le contesta a la PC, el problema está en nuestro ESP32 y módulo: osciloscopio en DI (17) y DE (4), y en A–B. Si no le contesta, en el bus o el punto de conexión.
-6. **Gas:** con el bus del inversor resuelto, aplicar lo mismo al módulo del gas. Conseguir marca y modelo del detector y su manual: si habla Modbus RTU, dirección, velocidad, paridad y registros.
+4. **Adaptador USB-RS485 como maestro, antes de modificar nada:** solo el adaptador en A y B del inversor (sin nuestro módulo ni el EMS), desde una PC con QModMaster o Modbus Poll (115200 8N1, dirección 1, función 03, registro 32, cantidad 1). Si contesta, medir A–B en reposo con el adaptador solo: más de 200 mV confirma la polarización. Si no contesta, no es nuestro hardware: es el bus o el inversor sin el EMS.
+5. **Polarización:** agregar a nuestro módulo una resistencia de 1 kΩ de A a 5 V y otra de 1 kΩ de B a GND (en bornes o protoboard, sin soldar). Medir A–B en reposo: tiene que pasar los 200 mV (unos 280 mV con los 120 Ω del módulo). Probar `hil_inverter` con la llave R-EMS en OFF.
+   Alternativas a las resistencias en el aire: sacar del módulo la resistencia de 120 Ω (marcada "121"), poner las resistencias en las borneras de tornillo con un dupont al pin VCC o GND, o cambiar a un módulo con polarización o receptor *fail-safe*.
+6. **Si con polarización sigue sin contestar:** osciloscopio en DI (17) y DE (4), y en A–B, para ver espacios entre bytes o el momento en que baja el DE.
+7. **Gas:** con el bus del inversor resuelto, aplicar lo mismo al módulo del gas. Conseguir marca y modelo del detector y su manual: si habla Modbus RTU, dirección, velocidad, paridad y registros.
 
 ### Qué se puede probar mientras tanto
 
