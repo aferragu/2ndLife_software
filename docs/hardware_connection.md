@@ -83,12 +83,14 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
 | MAX485 | ESP32 / equipo |
 | --- | --- |
 | DI | GPIO 17 (TX2) |
-| RO | GPIO 16 (RX2) |
-| DE y RE, puenteados | GPIO 4 |
+| RO | GPIO 16 (RX2), **a través de un divisor de tensión** |
+| DE y RE, puenteados | GPIO 4, directo |
 | A, B | Borne RTU A y B del inversor ("Communicate with EMS") |
+| VCC | 5 V |
 | GND | GND del ESP32 |
 
 - **115200 bps, 8N1.** Dirección Modbus 1, que se fija con el DIP **ADDR** del inversor (0001).
+- **RO va al ESP32 con un divisor de tensión.** El MAX485 se alimenta a 5 V y su salida RO va de 0 a 5 V, pero las entradas del ESP32 no toleran más de 3,3 V. Un divisor de dos resistencias lo resuelve, por ejemplo 1 kΩ en serie y 2 kΩ a GND, con el GPIO en el punto medio (unos 3,3 V). DI, DE y RE van directo: los 3,3 V del ESP32 alcanzan para que el MAX485 los lea como alto. El divisor va **solo** en RO; puesto en DE/RE, el driver queda habilitado a medias y el inversor no responde.
 - **DE y RE tienen que ir juntos al GPIO.** Con RE a GND el MAX485 queda escuchando mientras transmite: en el banco esto daba lecturas que fallaban o llegaban tarde, aunque las escrituras parecían andar. Se resolvió puenteando RE con DE.
 - **Terminación: la llave DIP R-EMS RTU del inversor.** Conecta una resistencia de 120 Ω integrada en el inversor entre A y B. Con el EMS original va en OFF (confirmado); con nuestro módulo, a determinar: ver banco.md, "RS485: problemas abiertos" (8 de diciembre), que tiene el estado actual y la hipótesis de la polarización.
   - **Con el EMS original, confirmado en el banco (4 de diciembre):** con la llave en ON el inversor dejó de responderle a todos; con OFF volvió a andar. El EMS ya trae su propia terminación o polarización, y la resistencia del inversor sumada a esa deja la línea sin un estado de reposo válido.
@@ -102,9 +104,10 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
 | MAX485 | ESP32 / equipo |
 | --- | --- |
 | DI | GPIO 27 (TX1) |
-| RO | GPIO 26 (RX1) |
-| DE y RE, puenteados | GPIO 25 |
+| RO | GPIO 26 (RX1), **a través de un divisor de tensión** |
+| DE y RE, puenteados | GPIO 25, directo |
 | A, B | A y B de la alarma de gas |
+| VCC | 5 V |
 | GND | GND del ESP32 |
 
 - **9600 bps, 8N1.** Dirección Modbus 1. Va en un bus aparte porque la velocidad no coincide con la del inversor.
