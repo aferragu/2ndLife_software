@@ -97,16 +97,16 @@ Protecciones que el ESP32 ejecuta por su cuenta, sin esperar a ThingsBoard. Las 
 | Condición | Dispara | Acción local | Rearme |
 | --- | --- | --- | --- |
 | Temperatura alta | Ver 4.3 | Ventiladores ON y aviso a ThingsBoard (`prot_temp_high`). ThingsBoard le pide al vehículo que baje la potencia; el ESP32 no limita corriente | Por debajo del umbral de apagado de ventiladores |
-| Temperatura crítica | Ver 4.3 | Apagar el inversor (registro 651) con latch, ventiladores ON | Por debajo del umbral de temperatura alta **y** después de `thermal_rearm_ms` (5 min) |
-| Gas | Alarma de gas (nivel que dispara: *a definir*) | **v1:** apagar el inversor (651) y prender los ventiladores inmediatamente, con latch. Ver nota | Manual, por RPC |
+| Temperatura crítica | Ver 4.3 | Apagar el inversor (registro 651) con latch, ventiladores ON | Manual, por RPC, y solo con la temperatura por debajo del umbral de temperatura alta. Es una falla, no una condición de operación: alguien tiene que mirar antes de volver a encender |
+| Gas | La alarma de gas informa nivel 1 o 2 (los niveles se configuran en el propio detector) | **v1:** apagar el inversor (651) y prender los ventiladores inmediatamente, con latch. Ver nota | Manual, por RPC, y solo con el detector respondiendo en estado normal |
 | Sensor de gas sin respuesta | 3 lecturas fallidas seguidas | Reportar falla del sensor y seguir: la lectura nunca bloquea el resto del sistema | Automático |
 | BMS inválido | Sin frames completos durante más de `bms_timeout_ms` (5 s), o sin dato desde el arranque | Corrientes de carga y descarga a 0 (registros 763, 764, 6005 y 6006): la batería no entrega y el cargador se alimenta de la red | Automático, al volver un dato válido |
 | DHT caído | 3 lecturas inválidas seguidas | Controlar solo con la temperatura de celda, ventiladores ON preventivo, reportar | Automático |
 | Sin ThingsBoard | MQTT caído durante más de `cloud_timeout_ms` (30 s) | `limit_power = safe_limit_power` (3.2) | Al reconectar y releer atributos |
 | Isla | Registro 52, bit 13 = 0 | Límite local de descarga en el registro 763: `safe_limit_power_offgrid / V_pack`. Protege la batería aunque el cargador no baje a tiempo y aunque no haya internet | Al volver la red |
 | SOC bajo en isla | En isla, SOC por debajo de `soc_min_offgrid_pct` (15 %) | Apagar el inversor (651): el cargador se apaga y EveMove lo saca de la app (3.4) | Al volver la red |
-| SOC mínimo | SOC por debajo de `soc_min_pct` (10 %) | Descarga a 0 | Con histéresis (*a definir*) |
-| Sin comunicación con el inversor | 5 fallas de lectura seguidas | Reportar `inv_comm_ok = false`, separado de `off_grid` | Automático |
+| SOC mínimo | SOC por debajo de `soc_min_pct` (10 %) | Descarga a 0 | Por encima de `soc_min_pct` + 5 puntos (15 %). *A confirmar con Sebastián* |
+| Sin comunicación con el inversor | `sensor_fail_count` (3) fallas de lectura seguidas | Reportar `inv_comm_ok = false`, separado de `off_grid` | Automático |
 
 **Gas (v1, a verificar).** La versión inicial es simple: apagar el inversor y prender los ventiladores de inmediato. Queda por verificar el riesgo de chispa: los propios ventiladores y los relés que los encienden pueden ser fuente de ignición si hay gas en el gabinete. Alternativas para una versión posterior: ventiladores aptos para atmósfera explosiva o con el relé fuera del gabinete, ventiladores siempre en marcha a baja velocidad (con gas, subir la velocidad en lugar de arrancar un motor), y una secuencia de apagado que abra los contactores sin corriente (apagado del inversor, esperar corriente cercana a 0 y recién entonces mandar el BMS a sleep).
 

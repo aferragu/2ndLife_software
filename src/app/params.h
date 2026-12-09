@@ -35,7 +35,6 @@ enum class ParamId : uint8_t {
     CloudTimeoutMs,
     SensorFailCount,
     BatIdleCurrentA,
-    ThermalRearmMs,
     OffgridConfirmMs,
     // Inverter configuration
     InvCfgThreePhaseMode,

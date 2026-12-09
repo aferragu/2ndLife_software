@@ -2,7 +2,7 @@
 
 Cómo decide el ESP32 qué escribir en el inversor y en los relés. Complementa la sección 5 de [arquitectura.md](arquitectura.md); las protecciones están definidas en su sección 4 y los atributos en [telemetria.md](telemetria.md).
 
-Estado: **propuesta**. El firmware todavía no lo implementa.
+Estado: implementado en el firmware v2 desde la etapa 4 (`src/logic/machines`, `protections`, `resolver` y `src/app/control`), con pruebas de escenarios en `test/native/test_control`.
 
 ## 1. Enfoque
 
@@ -23,7 +23,7 @@ Ninguna otra parte del firmware escribe registros del inversor ni relés.
 ```mermaid
 stateDiagram-v2
     [*] --> ARRANQUE
-    ARRANQUE --> CONECTADO: atributos compartidos recibidos
+    ARRANQUE --> CONECTADO: atributos compartidos recibidos (con limit_power)
     CONECTADO --> SIN_NUBE: MQTT caído más de cloud_timeout_ms
     SIN_NUBE --> CONECTADO: reconecta y relee atributos
 ```
@@ -34,7 +34,7 @@ stateDiagram-v2
 | CONECTADO | Aplica lo que manda ThingsBoard, saturado por las protecciones |
 | SIN_NUBE | Modo seguro: `safe_limit_power` y el último `charge_current_a` recibido |
 
-ARRANQUE y SIN_NUBE se reportan con `sys_safe_mode = true`.
+ARRANQUE y SIN_NUBE se reportan con `sys_safe_mode = true`. Para salir de ARRANQUE no alcanza con conectar: tienen que llegar los atributos compartidos con al menos `limit_power`, en la respuesta al pedido que se hace al conectar o en una actualización posterior. Sirve de chequeo de que la plataforma está bien configurada; un dispositivo sin atributos cargados se queda en modo seguro.
 
 ### 2.2 B — Red
 
@@ -57,7 +57,7 @@ Cada protección de la sección 4 de arquitectura.md se activa y se libera por s
 
 | Efecto | Protecciones |
 | --- | --- |
-| Apagado | Temperatura crítica (latch), gas (latch, rearme manual), SOC bajo en isla (se libera al volver la red) |
+| Apagado | Temperatura crítica (latch, rearme manual), gas (latch, rearme manual), SOC bajo en isla (se libera al volver la red) |
 | Limitación | BMS inválido, SOC mínimo |
 | Solo aviso | Temperatura alta, DHT caído, sensor de gas sin respuesta |
 
@@ -95,7 +95,7 @@ Desde cualquier estado se pasa a OFFLINE si el dato del BMS es inválido o el BM
 | DESCARGANDO | Corriente de descarga por encima de `bat_idle_current_a` |
 | STANDBY | Ni una ni otra |
 
-Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `limit_power` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (2 A), y la condición depende de la convención de signo de `bms_current_a` (*a discutir*).
+Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `limit_power` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (2 A). Convención de signo: corriente positiva es carga (*a verificar en el banco* con la batería cargando y descargando).
 
 ## 3. Resolvedor
 
