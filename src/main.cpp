@@ -149,6 +149,12 @@ void report(uint32_t now) {
 }  // namespace
 
 void setup() {
+    // Fans off from the start; the first control cycle (first pass of the loop)
+    // turns them on if needed. Relay and fans share the supply of the board:
+    // switching them on while WiFi starts can reset the board (bench, 9 Dec).
+    pinMode(pins::FAN_RELAY, OUTPUT);
+    digitalWrite(pins::FAN_RELAY, LOW);
+
     Serial.begin(115200);
     delay(200);
     Serial.printf("\n[boot] 2ndLife firmware %s%s\n", FW_VERSION,
@@ -157,11 +163,6 @@ void setup() {
     const size_t loaded = params_load(state.params);
     Serial.printf("[params] %u values loaded from flash, the rest are defaults\n",
                   (unsigned)loaded);
-
-    // Fans on until the first control cycle decides: with no decision made
-    // yet, cooling is the safe side (estados.md, resolver).
-    pinMode(pins::FAN_RELAY, OUTPUT);
-    digitalWrite(pins::FAN_RELAY, HIGH);
 
     SPI.begin(pins::SPI_SCK, pins::SPI_MISO, pins::SPI_MOSI);
     display_init();

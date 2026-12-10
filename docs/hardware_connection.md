@@ -161,7 +161,7 @@ Necesita un pull-up de 10 kΩ entre DATA y VCC; los módulos de tres pines ya lo
 | VCC | Fuente externa |
 | GND | Común con el ESP32, salvo que el módulo esté optoacoplado con alimentación separada |
 
-Un solo relé maneja los cuatro ventiladores. `HIGH` enciende. Al arrancar, el GPIO 14 puede dar un pulso corto: los ventiladores pueden arrancar un instante, lo que es aceptable.
+Un solo relé maneja los cuatro ventiladores. `HIGH` enciende. Al arrancar, el GPIO 14 puede dar un pulso corto: los ventiladores pueden arrancar un instante, lo que es aceptable. Después el firmware los deja apagados hasta el primer ciclo de control, en la primera vuelta del lazo: el relé y los ventiladores comparten la fuente con la placa, y encenderlos mientras arranca el WiFi puede provocar reinicios por baja tensión (banco, 9 de diciembre).
 
 El relé de las placas calefactoras no se conecta por ahora (ver GPIO 12 en la sección 3).
 
