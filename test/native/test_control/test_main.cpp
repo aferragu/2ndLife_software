@@ -347,8 +347,17 @@ void test_battery_state() {
     s.bms.current_a = 1;  // below bat_idle_current_a 2
     run(1000);
     TEST_ASSERT_EQUAL((int)BatteryState::Standby, (int)s.control.battery);
+    // This BMS reports sleep whenever it is idle: still STANDBY, and the
+    // status does not hide a current.
     s.bms.status = BmsStatus::Sleep;
+    s.bms.current_a = 0;
     run(1000);
+    TEST_ASSERT_EQUAL((int)BatteryState::Standby, (int)s.control.battery);
+    s.bms.current_a = 5;
+    run(1000);
+    TEST_ASSERT_EQUAL((int)BatteryState::Charging, (int)s.control.battery);
+    // Offline only with the BMS data invalid.
+    run(6000, false);
     TEST_ASSERT_EQUAL((int)BatteryState::Offline, (int)s.control.battery);
 }
 

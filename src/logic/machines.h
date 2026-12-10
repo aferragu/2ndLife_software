@@ -58,8 +58,9 @@ void thermal_update(ThermalMachine& m, const ControlTemperature& t, const Contro
 
 enum class BatteryState : uint8_t { Offline, Standby, Charging, Discharging };
 
-// Offline if the BMS data is invalid or the BMS sleeps; otherwise by the
-// current against bat_idle_current_a (positive = charging).
+// Offline if the BMS data is invalid; otherwise by the current against
+// bat_idle_current_a (positive = charging). The BMS status byte is not used:
+// this BMS reports "sleep" whenever it is idle, with the contactors closed.
 BatteryState battery_state(const ControlInputs& in, const ControlConfig& cfg);
 
 // Texts of the client attributes (telemetria.md, 4).

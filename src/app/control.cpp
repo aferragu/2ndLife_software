@@ -35,7 +35,6 @@ ControlInputs control_inputs(const SystemState& s, uint32_t now_ms) {
 
     const BmsData& b = s.bms;
     in.bms_valid = bms_data_fresh(b, now_ms, (uint32_t)s.params.get(ParamId::BmsTimeoutMs));
-    in.bms_sleep = b.status == BmsStatus::Sleep;
     in.bms_soc_pct = b.soc_pct;
     in.bms_voltage_v = b.voltage_v;
     in.bms_current_a = b.current_a;

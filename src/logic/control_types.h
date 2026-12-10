@@ -42,7 +42,6 @@ struct ControlInputs {
 
     // BMS
     bool bms_valid = false;  // every frame recent (bms_data_fresh)
-    bool bms_sleep = false;
     float bms_soc_pct = 0;
     float bms_voltage_v = 0;
     float bms_current_a = 0;  // positive = charging

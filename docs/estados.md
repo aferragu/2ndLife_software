@@ -86,14 +86,16 @@ stateDiagram-v2
     DESCARGANDO --> STANDBY: corriente < bat_idle_current_a
 ```
 
-Desde cualquier estado se pasa a OFFLINE si el dato del BMS es inválido o el BMS está en sleep.
+Desde cualquier estado se pasa a OFFLINE si el dato del BMS es inválido (no llegan sus tramas).
 
 | Estado | Condición |
 | --- | --- |
-| OFFLINE | BMS inválido o en sleep |
+| OFFLINE | BMS inválido |
 | CARGANDO | Corriente de carga por encima de `bat_idle_current_a` |
 | DESCARGANDO | Corriente de descarga por encima de `bat_idle_current_a` |
 | STANDBY | Ni una ni otra |
+
+El estado del BMS (sleep, carga, descarga, idle) no se usa: este BMS informa *sleep* siempre que está quieto, con los contactores cerrados, y nunca *idle*. STANDBY cubre la batería sin corriente: isla sin consumo, batería llena o vacía, el cargador tomando todo de la red, o el inversor apagado.
 
 Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `grid_import_kw` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (2 A). Convención de signo: corriente positiva es carga (verificado en el banco cargando desde la red; telemetria.md, sección 1).
 
