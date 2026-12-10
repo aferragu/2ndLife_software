@@ -384,7 +384,6 @@ Ninguno edita parámetros: los atributos compartidos y de servidor se cambian a 
 El rearme va en este dashboard porque es una acción de la operación normal: después de un gas o una temperatura crítica alguien tiene que poder rearmar sin entrar a la configuración del dispositivo.
 
 *A verificar:*
-- En el banco de la etapa 5, los signos de `grid_p_kw` e `inv_p_kw`, de los que dependen `evse_p_kw`, el gauge del cargador y las energías.
 - En ThingsBoard, que las tarjetas de energía sumen en el período del dashboard. Si la versión de ThingsBoard no suma en una tarjeta de valor, se reemplazan por un gráfico de barras con agregación por día.
 
 ### 4.2 Testing
@@ -404,7 +403,7 @@ El rearme va en este dashboard porque es una acción de la operación normal: de
 
 Dos campos calculados del perfil del dispositivo, sin script, cargados con `tb_set_calculated_fields.sh` (sección 2.3):
 
-1. **Potencia del cargador** (campo *simple*, una fórmula): `evse_p_kw = grid_p_kw + inv_p_kw`. El cargador es el único consumo del sitio y no se mide; lo que consume es lo que da la red más lo que da el inversor. Se guarda como telemetría con cada mensaje del inversor, que trae las dos keys juntas.
+1. **Potencia del cargador** (campo *simple*, una fórmula): `evse_p_kw = grid_p_kw + inv_p_kw`. El cargador es el único consumo del sitio y no se mide; lo que consume es lo que da la red más lo que da el inversor, con los signos de telemetria.md, sección 1 (red positiva al importar, inversor positivo al entregar). Se guarda como telemetría con cada mensaje del inversor, que trae las dos keys juntas.
 2. **Energías por hora** (*Time series data aggregation*): el promedio de cada potencia en cada hora, con el huso horario de Montevideo. Acepta datos que lleguen hasta 60 s después de cerrar la hora.
 
 | Key | Cálculo por hora | Para qué sirve |

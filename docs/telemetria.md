@@ -19,6 +19,25 @@ Estado: implementado en el firmware v2: la telemetría, los atributos compartido
 
 **Sufijo por unidad:** `_v`, `_a`, `_kw`, `_kvar`, `_kva`, `_hz`, `_c`, `_pct`, `_ms`. Las keys sin sufijo son adimensionales (factor de potencia, códigos, booleanos, estados).
 
+**Signos de potencia y corriente:**
+
+| Keys | Positivo | Negativo |
+| --- | --- | --- |
+| `grid_p_kw` | Se importa de la red | Se exporta a la red |
+| `inv_p_kw`, `inv_p_a_kw` a `inv_p_c_kw`, `inv_dc_p_kw`, `inv_dc_a` | El inversor entrega: descarga la batería | El inversor absorbe: carga la batería |
+| `bms_current_a` | La batería se carga | La batería se descarga |
+
+```
+red ── grid_p_kw ──┬── inv_p_kw ── inversor ── batería
+   (+ importa)      │  (+ entrega)               (bms_current_a: + carga)
+                    │
+                 cargador (consumo, no medido)
+```
+
+El inversor y el BMS informan así, salvo la red: el registro 192 es negativo cuando se importa, y el firmware le invierte el signo para publicarlo. Con esta convención, lo que consume el cargador es `grid_p_kw + inv_p_kw` (thingsboard.md, sección 4.3). Las corrientes de fase (`inv_i_*`, `grid_i_*`) son valores eficaces, siempre positivos.
+
+Ejemplo medido en el banco, cargando la batería desde la red sin consumo en el sitio: `grid_p_kw` ≈ 9,0, `inv_p_kw` ≈ −8,9, `inv_dc_a` ≈ −25 A, `bms_current_a` ≈ +23 A.
+
 **Opcional:** los campos marcados como opcionales no se envían por defecto. Se habilitan en el firmware si hacen falta para diagnóstico, y cuentan en el presupuesto de la sección 6.
 
 ## 2. Frecuencias
@@ -44,7 +63,7 @@ Se publica un mensaje por grupo en cada período: BMS, inversor (incluye red) y 
 | Key | Unidad | Fuente | Descripción | Opcional |
 | --- | --- | --- | --- | --- |
 | `bms_voltage_v` | V | CAN 0x4210 | Tensión del pack | |
-| `bms_current_a` | A | CAN 0x4210 | Corriente del pack (convención de signo *a discutir*) | |
+| `bms_current_a` | A | CAN 0x4210 | Corriente del pack (positivo: carga; sección 1) | |
 | `bms_soc_pct` | % | CAN 0x4210 | Estado de carga | |
 | `bms_soh_pct` | % | CAN 0x4210 | Estado de salud | |
 | `bms_cell_v_max` | V | CAN 0x4230 | Tensión de la celda más alta | |
@@ -65,7 +84,7 @@ No se transmiten la temperatura promedio (0x4210), la identificación de las cel
 | --- | --- | --- | --- | --- |
 | `inv_fault` | 0/1 | Reg. 32, bit 0 | Falla del inversor | |
 | `inv_alarm` | 0/1 | Reg. 32, bit 1 | Alarma del inversor | |
-| `inv_p_kw` | kW | Reg. 122 | Potencia activa total del inversor | |
+| `inv_p_kw` | kW | Reg. 122 | Potencia activa total del inversor (positivo: entrega; sección 1) | |
 | `inv_pf` | | Reg. 125 | Factor de potencia total | |
 | `inv_dc_p_kw` | kW | Reg. 141 | Potencia del lado DC (batería) | |
 | `inv_freq_hz` | Hz | Reg. 100 | Frecuencia de salida | Sí |
@@ -83,7 +102,7 @@ No se transmiten la temperatura promedio (0x4210), la identificación de las cel
 | `grid_freq_hz` | Hz | Reg. 170 | Frecuencia de red | |
 | `grid_v_a`, `grid_v_b`, `grid_v_c` | V | Reg. 177–179 | Tensiones de fase de red | |
 | `grid_i_a`, `grid_i_b`, `grid_i_c` | A | Reg. 174–176 | Corrientes de fase de red | |
-| `grid_p_kw` | kW | Reg. 192 | Potencia intercambiada con la red | |
+| `grid_p_kw` | kW | Reg. 192, con el signo invertido | Potencia intercambiada con la red (positivo: importa; sección 1) | |
 
 No hay mediciones del lado de la carga: los registros 200–214 son del protocolo V3, que no se usa.
 

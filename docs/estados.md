@@ -95,7 +95,7 @@ Desde cualquier estado se pasa a OFFLINE si el dato del BMS es inválido o el BM
 | DESCARGANDO | Corriente de descarga por encima de `bat_idle_current_a` |
 | STANDBY | Ni una ni otra |
 
-Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `grid_import_kw` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (2 A). Convención de signo: corriente positiva es carga (*a verificar en el banco* con la batería cargando y descargando).
+Se reporta con `bat_state`. No interviene en el control: si la batería carga o descarga lo determinan `grid_import_kw` y el consumo del cargador, no el ESP32. El umbral `bat_idle_current_a` evita que el estado oscile alrededor de 0 A (2 A). Convención de signo: corriente positiva es carga (verificado en el banco cargando desde la red; telemetria.md, sección 1).
 
 ## 3. Resolvedor
 
