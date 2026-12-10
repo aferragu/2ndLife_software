@@ -80,7 +80,7 @@ El inversor solo acepta escrituras de a un registro (función 0x06), así que no
 **Equipo que no responde.** Después de 3 fallas seguidas, el equipo pasa a "caído" y se le agenda menos, para no repetir esperas de 2 s:
 
 - **Alarma de gas caída:** un intento cada 30 s.
-- **Inversor caído:** un intento por ciclo de 1 s, la lectura del registro 32, y se suspenden las escrituras y las mediciones. En cuanto responde, las escrituras se retoman de inmediato. No se espacia más porque, si la falla fue transitoria, el inversor tiene que volver a recibir escrituras antes de que venzan sus propios timeouts (10 s del de BMS). Con el inversor caído, una de cada pocas vueltas espera 2 s; el resto sigue rápido.
+- **Inversor caído:** un intento cada 10 s, la lectura del registro 32, y se suspenden las escrituras y las mediciones. En cuanto responde, las escrituras se retoman de inmediato y se reescribe toda la configuración. Cada intento sin respuesta bloquea el lazo 2 s: intentando en cada ciclo de 1 s, el lazo pasaría casi todo el tiempo esperando, sin atender el CAN (el BMS figuraría inválido sin estarlo) ni el MQTT. La contra: si la falla del bus es corta, puede vencer el timeout de BMS del inversor (10 s) antes de que se retomen las escrituras; el inversor se recupera cuando vuelven.
 
 Esto evita los bloqueos repetidos sin cambiar el timeout de la librería.
 
@@ -184,7 +184,7 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 - **Al conectar:** suscripción a atributos compartidos y RPC, pedido de todos los atributos, publicación de todos los atributos de cliente.
 - **Telemetría:** cada `telemetry_period_ms`, tres mensajes (BMS, inversor y red, gabinete), armados por `telemetry_map` con las keys de telemetria.md. Cada grupo se publica solo con datos válidos y recientes. Los opcionales se habilitan compilando con `-D TELEMETRY_OPTIONAL`.
 - **Atributos de cliente:** cada 1 s se compara contra lo último publicado y se envían, en un solo mensaje, los que cambiaron.
-- **Atributos compartidos:** se validan contra la tabla de parámetros, se guardan en flash los que cambiaron, y los rechazados se informan en `sys_config_rejected` como `key=valor (motivo)`. Las keys desconocidas (por ejemplo, las de v1 que sigan en ThingsBoard) se ignoran.
+- **Atributos compartidos:** se validan contra la tabla de parámetros, se guardan en flash los que cambiaron, y los rechazados se informan en `sys_config_rejected` como `key=valor (motivo)`. En el monitor serie, cada parámetro que cambia deja una línea `[params] cool_on_c: 25 -> 26`, y cada rechazo una línea `[mqtt] rejected: ...`; los valores que llegan sin cambios (al conectar llegan todos) no se muestran. Las keys desconocidas (por ejemplo, las de v1 que sigan en ThingsBoard) se ignoran.
 - **Versión:** `sys_fw_version` sale de git al compilar (`scripts/version.py`): el tag, o el commit si no hay tag, con `-dirty` si había cambios sin commitear.
 - **RPC:** `reset_protection` lo resuelve el control, que decide si rearma; la respuesta vuelve por MQTT.
 
@@ -271,7 +271,7 @@ Cada etapa es un PR que se puede probar por sí mismo.
 - [ ] El inversor vuelve a encender con 650 tras un apagado por timeout de EMS.
 - [ ] Comportamiento del cargador e inversor al pasar a isla y ante una demanda mayor que la que permite la batería.
 - [ ] El BMS sigue mandando sus frames sin repetir el pedido `0x4200`, y con qué dirección responde.
-- [ ] Convención de signo de `bms_current_a`.
+- [x] Convención de signo de `bms_current_a`: positivo = carga (banco, 9 de diciembre).
 - [ ] El pin de CS del CAN (GPIO 15) no afecta el arranque.
 - [ ] Peor caso de una vuelta del lazo por debajo de 3 s: inversor desconectado, alarma de gas desconectada y sin internet, a la vez.
 - [ ] Tiempo de respuesta del inversor por transacción, para confirmar cuántas escrituras entran en un ciclo de 1 s.

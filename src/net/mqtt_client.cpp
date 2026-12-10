@@ -187,7 +187,14 @@ void handle_shared_attributes(JsonObject obj) {
         shared_attributes_apply(s.params, attrs, n, rejected, sizeof(rejected));
     if (applied > 0) {
         params_save_changes(before, s.params);
-        Serial.printf("[mqtt] %u shared attributes applied\n", (unsigned)applied);
+        // One line per parameter that changed; values resent unchanged (all of
+        // them on every connection) are not logged.
+        for (size_t i = 0; i < PARAM_COUNT; i++) {
+            if (before.values[i] == s.params.values[i]) continue;
+            const ParamDef& d = param_def((ParamId)i);
+            Serial.printf("[params] %s: %g -> %g\n", d.key, (double)before.values[i],
+                          (double)s.params.values[i]);
+        }
     }
     // The last message decides: empty if nothing was rejected.
     strncpy(s.cloud.config_rejected, rejected, sizeof(s.cloud.config_rejected) - 1);
