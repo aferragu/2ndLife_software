@@ -27,12 +27,13 @@ void agenda_tick(ModbusAgenda& a, uint32_t now, const AgendaTimes& t,
     }
 
     if (inverter_down) {
-        // One attempt per cycle; no measurements until it answers again.
+        // One attempt every inv_down_ms; no measurements until it answers again.
         a.pending &= ~(INV_MEASUREMENTS | bit(ModbusTask::InvCondition) |
                        bit(ModbusTask::InvVersion));
     }
 
-    if (now - a.last_inv_cycle_ms >= t.inv_cycle_ms) {
+    const uint32_t inv_period = inverter_down ? t.inv_down_ms : t.inv_cycle_ms;
+    if (now - a.last_inv_cycle_ms >= inv_period) {
         a.last_inv_cycle_ms = now;
         a.pending |= bit(ModbusTask::InvStatus);
         if (!inverter_down) a.pending |= bit(ModbusTask::InvCondition);

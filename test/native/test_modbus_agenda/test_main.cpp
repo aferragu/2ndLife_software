@@ -10,7 +10,7 @@ void tearDown() {}
 
 namespace {
 
-const AgendaTimes T;  // 1 s, 15 s, 3 s, 30 s
+const AgendaTimes T;  // 1 s, 10 s, 15 s, 3 s, 30 s
 
 // Runs the agenda from `from` to `to` (inclusive) one pass every `step` ms,
 // executing whatever comes out; counts executions of `task`.
@@ -65,7 +65,7 @@ void test_measurements_with_telemetry_period() {
     TEST_ASSERT_EQUAL(4, count_runs(a, 0, 59999, 100, ModbusTask::InvAc));
 }
 
-void test_inverter_down_only_status_once_per_cycle() {
+void test_inverter_down_only_status_every_10_s() {
     ModbusAgenda a;
     agenda_tick(a, 0, T, false, false);  // everything pending
     agenda_tick(a, 100, T, true, false); // inverter goes down
@@ -73,10 +73,18 @@ void test_inverter_down_only_status_once_per_cycle() {
     TEST_ASSERT_FALSE(agenda_is_pending(a, ModbusTask::InvAc));
     TEST_ASSERT_FALSE(agenda_is_pending(a, ModbusTask::InvGridPower));
 
+    // 60 s down: at 0, 10, 20, 30, 40 and 50 s, not once per second.
     ModbusAgenda b;
-    TEST_ASSERT_EQUAL(10, count_runs(b, 0, 9999, 100, ModbusTask::InvStatus, true));
+    TEST_ASSERT_EQUAL(6, count_runs(b, 0, 59999, 100, ModbusTask::InvStatus, true));
     ModbusAgenda c;
     TEST_ASSERT_EQUAL(0, count_runs(c, 0, 59999, 100, ModbusTask::InvAc, true));
+}
+
+void test_inverter_back_up_status_every_second() {
+    // 20 s down, then answering again: back to one status read per second.
+    ModbusAgenda a;
+    count_runs(a, 0, 19999, 100, ModbusTask::InvStatus, true);
+    TEST_ASSERT_EQUAL(10, count_runs(a, 20000, 29999, 100, ModbusTask::InvStatus));
 }
 
 void test_slow_passes_do_not_pile_up() {
@@ -130,7 +138,8 @@ int main(int, char**) {
     RUN_TEST(test_status_every_second);
     RUN_TEST(test_gas_every_3_s_and_every_30_s_when_down);
     RUN_TEST(test_measurements_with_telemetry_period);
-    RUN_TEST(test_inverter_down_only_status_once_per_cycle);
+    RUN_TEST(test_inverter_down_only_status_every_10_s);
+    RUN_TEST(test_inverter_back_up_status_every_second);
     RUN_TEST(test_slow_passes_do_not_pile_up);
     RUN_TEST(test_millis_wraparound);
     RUN_TEST(test_version_requested_once_with_lowest_priority);
