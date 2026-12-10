@@ -13,6 +13,7 @@ Este documento reúne análisis hechos en conversaciones anteriores. Los archivo
 | `Test 01` a `Test 07.txt` | Logs del mismo sniffer durante las pruebas de la sección 5 | Media |
 | `Inicializacion_20052026_1450.txt` | Log de otra herramienta | Baja: las líneas de eco aparecen corridas (cada "Write addr: X" seguido de un eco de otra dirección). El `.pcapng` muestra que el eco real coincide; es un defecto del registrador |
 | Planilla de pruebas | Resultados anotados a mano de los tests 1 a 7 | Ver sección 5 |
+| `Sniffeo_Debugging_04122026.txt` | Log del mismo sniffer, unos 86 s en dos tramos (antes y después de reiniciar el EMS). EMS del fabricante, con el inversor **sin responder** | Media para lo que escribe el EMS; los tiempos no sirven (sección 9) |
 
 ## 2. Escrituras del EMS
 
@@ -124,6 +125,54 @@ En los tests 4 a 7 el log muestra 353 = 0, no el valor de la planilla; los resul
 ## 7. Impacto en el diseño
 
 - Los valores por defecto de la configuración del inversor (`inv_cfg_*`) replican la sección 2.1.
-- La agenda de escrituras (firmware.md, sección 3) refresca cada registro al menos cada 5 s; cubre el período de 10 s de 329/334/351.
+- La configuración (los registros de 2.1 que no son de control, y los de 2.2) se escribe una vez y no se refresca; ver la sección 8.
 - 6007 y 6008 se escriben siempre en el pasamanos con valores fijos de referencia del pack (`bat_max_charge_kw`, `bat_max_discharge_kw`, 50 kW por defecto, *a confirmar con Sebastián*). El control se hace por corriente; estos límites son un respaldo. En la prueba de banco quedó un valor remanente de 10 kW porque el firmware v1 no los escribía.
 - 329 y 334 ya los escribía el firmware v1; 351 = 2 se agrega a la configuración fija.
+
+## 8. Diferencias con el EMS original
+
+Lo que el firmware hace distinto de lo que muestran las capturas. Si algo falla en el equipo, son los primeros lugares donde mirar.
+
+| Qué | EMS original | Firmware v2 | Por qué |
+| --- | --- | --- | --- |
+| Configuración (341, 652, 795, 656, 873) | En cada ciclo | Al arrancar, al cambiar, y toda de nuevo cuando el inversor vuelve a responder después de estar caído | El inversor la guarda: reescribirla no hace falta. Si la pierde, volver al refresco periódico |
+| 329, 334, 351 | Cada 10 s | Igual que el resto de la configuración | Ídem |
+| Encendido (650) | `650 = 1` en cada ciclo | 650 o 651 al cambiar, y refresco cada 5 s | Menos escrituras; el apagado por protección necesita 651 |
+| Control (763, 764, 353, 6003, 6005, 6006) | En cada ciclo | Al cambiar, y refresco cada 5 s | Menos escrituras por segundo |
+| Bloque de batería | Solo 6003, 6005 y 6006 | Completo, de 6000 a 6010 (tensión, corriente, temperatura, SOC, SOH, corrientes y potencias máximas, cortes) | Prueba de un pasamanos más completo; si el inversor se comporta raro, se vuelve a los tres registros del EMS original. El signo de 6001 (positivo = carga) está sin verificar |
+| 6007 y 6008 | No los escribe | Siempre, con `bat_max_charge_kw` y `bat_max_discharge_kw` | En el banco quedó un remanente de 10 kW (sección 7) |
+| 655 (pase automático a isla) | No lo escribe | Siempre 0 (automático) | v1 lo dejó en 1 en el banco, y el inversor guarda el valor |
+| 324, 331, 339 (timeouts de BMS y EMS) | No los escribe | Como el resto de la configuración | Protección si el ESP32 deja de escribir (estados.md, 4.3) |
+| 758 (modo de despacho) | No lo escribe | Como el resto de la configuración, `inv_cfg_grid_sched_mode` | Lo configuraba v1 |
+
+## 9. Captura del 4 de diciembre (inversor sin responder)
+
+Captura tomada mientras el inversor no respondía a nadie, ni al EMS original; probablemente por una resistencia de terminación de más en el bus. En los 86 s no hay ninguna respuesta del inversor: el EMS manda cada pedido, espera su timeout (unos 100 ms) y sigue. La única línea "Slave" del log es un error del sniffer: en la función 06 el pedido y la respuesta son idénticos y el registrador no puede distinguirlos.
+
+**Lo que coincide con las secciones 2 a 4:**
+
+- Reescribe la configuración en cada ciclo: 341 = 1, 652 = 0, 795 = 0, 656 = 0.
+- 329 = 1, 334 = 1 y 351 = 2, periódicos.
+- Bloque de batería: escribe solo 6003, 6005 y 6006.
+- Orden del ciclo: 6003, 6005, 6006, 763, 764, 341, 652, 873, 795, 656 y, cuando aparece, 650 = 1 al final.
+- Lee los mismos bloques de la sección 3.
+
+**Lo que cambia:**
+
+| Qué | Antes | 4 de diciembre | Comentario |
+| --- | --- | --- | --- |
+| 873 | 1 (bit 0) | **4 (bit 2)** | Según la tabla V2.0, que es la del firmware instalado en el inversor: bit 0 = anti-reflujo, bit 1 = arranque automático de PV; **el bit 2 no está definido**. El anti-reflujo queda apagado |
+| 353 | En cada ciclo | **No lo escribe** | Coherente con el anti-reflujo apagado: es el que habilita el control de la potencia de red por el 353 (sección 2.1). La tabla V2.0 no lo dice explícitamente; la V3.0 sí (con el bit 0 en 0, el 353 no se usa) |
+| 763 | 1500 (150 A) | 810 (81 A) | |
+| 764 | 0 | 240 (24 A) | Igual al 6005: el EMS pasa al 764 el límite de carga del bloque de batería, como hace el firmware v2 |
+| 6003, 6005, 6006 | 1000, 0, 1500 | 550, 240, 1500 | SOC 55,0 %, carga 24 A, descarga 150 A |
+| Lectura del 0 | 22 registros | 16 registros | |
+| Lecturas del 17 y del 650 | Sin cantidad registrada | 5 y 12 registros | Completa la tabla de la sección 3 |
+| 650 = 1 | En cada ciclo | Recién a los 20 s del primer tramo y a los 28 s del reinicio del EMS; después, en cada ciclo | Puede ser por la falta de respuestas; no alcanza para sacar conclusiones |
+
+**Tiempos:** el ciclo dura 1,3 a 1,4 s y 329/334/351 se repiten cada unos 13 s, contra 1 s y 10 s en las capturas anteriores. Es el efecto de esperar el timeout en cada pedido sin respuesta: no indica un cambio en el EMS.
+
+**Para el firmware:** nada que cambiar. El firmware escribe 873 = `inv_cfg_anti_backflow` (1 por defecto) y controla la red con el 353, que es el modo de las capturas anteriores. El EMS quedó en este modo probablemente por una prueba puntual; si se vuelve a usar como referencia, conviene volverlo a 873 = 1 para que las capturas sean comparables.
+
+**Sobre las tablas:** el inversor tiene instalado el firmware de la tabla V2.0 (`PCS Modbus Communication Protocol_2V2.0`). La V3.0 (`SinoSoar PCSmodbus Communication Protocol V3.0`) es posterior y redefine bits del 873 (cambio V2.2.1); sirve como pista, pero lo que vale es la V2.0.
+

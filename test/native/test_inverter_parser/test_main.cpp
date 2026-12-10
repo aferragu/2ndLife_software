@@ -68,13 +68,15 @@ void test_grid_block_and_power() {
     r[7] = 2295;  // 229.5 V
     r[9] = 2310;  // 231.0 V
     GridMeasurements g;
-    inverter_parse_grid(r, raw(-3500), g);
+    inverter_parse_grid(r, raw(-3500), g);  // register 192: importing 35 kW
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 49.98f, g.freq_hz);
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 58.0f, g.i_a);
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 57.5f, g.i_c);
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 229.5f, g.v_a);
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 231.0f, g.v_c);
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, -35.0f, g.p_kw);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 35.0f, g.p_kw);  // import positive
+    inverter_parse_grid(r, raw(1200), g);                  // exporting 12 kW
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, -12.0f, g.p_kw);
 }
 
 int main() {

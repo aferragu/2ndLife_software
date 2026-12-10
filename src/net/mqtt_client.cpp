@@ -10,6 +10,7 @@
 
 #include "app/client_attributes.h"
 #include "app/control.h"
+#include "app/inverter_writes.h"
 #include "app/params_store.h"
 #include "app/shared_attributes.h"
 #include "credentials.h"
@@ -89,8 +90,9 @@ bool fresh(uint32_t rx_ms, uint32_t now, uint32_t max_age_ms) {
     return rx_ms != 0 && now - rx_ms <= max_age_ms;
 }
 
-// Three messages: BMS, inverter (with grid), cabinet. A group is published
-// only with valid, recent data (arquitectura.md, principle 2).
+// Four messages: BMS, inverter (with grid), cabinet, control outputs. A
+// group is published only with valid, recent data (arquitectura.md,
+// principle 2).
 void publish_telemetry(uint32_t now) {
     const SystemState& s = *state;
     const uint32_t period = (uint32_t)s.params.get(ParamId::TelemetryPeriodMs);
@@ -110,6 +112,12 @@ void publish_telemetry(uint32_t now) {
 
     if (device_ok(s.env.health)) {
         publish_items(items, telemetry_env(s.env.temp_c, s.env.humidity_pct, items));
+    }
+
+    // The limits of the last control cycle, the same ones the inverter
+    // writes use (stale outputs are not written either).
+    if (inverter_outputs_fresh(s, now)) {
+        publish_items(items, telemetry_control(s.control.outputs, items));
     }
 }
 
@@ -145,9 +153,9 @@ void publish_attributes(uint32_t now) {
 
 void handle_shared_attributes(JsonObject obj) {
     // The control leaves safe mode only with the configuration from
-    // ThingsBoard: a message (response or update) that includes limit_power
+    // ThingsBoard: a message (response or update) that includes grid_import_kw
     // (estados.md, 2.1).
-    if (!obj["limit_power"].isNull()) state->cloud.config_messages++;
+    if (!obj["grid_import_kw"].isNull()) state->cloud.config_messages++;
 
     constexpr size_t MAX_ATTRS = PARAM_COUNT + 16;
     SharedAttribute attrs[MAX_ATTRS];
@@ -179,7 +187,14 @@ void handle_shared_attributes(JsonObject obj) {
         shared_attributes_apply(s.params, attrs, n, rejected, sizeof(rejected));
     if (applied > 0) {
         params_save_changes(before, s.params);
-        Serial.printf("[mqtt] %u shared attributes applied\n", (unsigned)applied);
+        // One line per parameter that changed; values resent unchanged (all of
+        // them on every connection) are not logged.
+        for (size_t i = 0; i < PARAM_COUNT; i++) {
+            if (before.values[i] == s.params.values[i]) continue;
+            const ParamDef& d = param_def((ParamId)i);
+            Serial.printf("[params] %s: %g -> %g\n", d.key, (double)before.values[i],
+                          (double)s.params.values[i]);
+        }
     }
     // The last message decides: empty if nothing was rejected.
     strncpy(s.cloud.config_rejected, rejected, sizeof(s.cloud.config_rejected) - 1);

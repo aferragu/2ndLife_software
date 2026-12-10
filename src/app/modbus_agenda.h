@@ -26,7 +26,8 @@ enum class ModbusTask : uint8_t {
 
 struct AgendaTimes {
     uint32_t inv_cycle_ms = 1000;         // status reads
-    uint32_t inv_measurements_ms = 20000; // AC, DC, grid (telemetry_period_ms)
+    uint32_t inv_down_ms = 10000;         // inverter down: register 32 only
+    uint32_t inv_measurements_ms = 15000; // AC, DC, grid (telemetry_period_ms)
     uint32_t gas_ms = 3000;
     uint32_t gas_down_ms = 30000;         // gas detector down
 };
@@ -40,13 +41,18 @@ struct ModbusAgenda {
 };
 
 // Raises the flags of the tasks that are due at `now`.
-// With the inverter down only register 32 is polled, once per cycle; with the
-// gas detector down it is polled every gas_down_ms.
+// With the inverter down only register 32 is polled, every inv_down_ms; with
+// the gas detector down it is polled every gas_down_ms. Each attempt on a
+// device that does not answer blocks the loop for the Modbus timeout (2 s), so
+// a down device is polled seldom to keep CAN and MQTT going.
 void agenda_tick(ModbusAgenda& a, uint32_t now, const AgendaTimes& t,
                  bool inverter_down, bool gas_down);
 
 // Returns the highest priority pending task and clears it, or None.
 ModbusTask agenda_next(ModbusAgenda& a);
+
+// The task agenda_next() would return, without clearing it.
+ModbusTask agenda_peek(const ModbusAgenda& a);
 
 bool agenda_is_pending(const ModbusAgenda& a, ModbusTask task);
 

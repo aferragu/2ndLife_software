@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "drivers/dht_io.h"
+#include "app/inverter_writes.h"
 #include "drivers/modbus_io.h"
 #include "logic/inverter_registers.h"
 
@@ -17,11 +18,23 @@ uint8_t fail_limit(const SystemState& s) {
     return (uint8_t)s.params.get(ParamId::SensorFailCount);
 }
 
+// A Modbus exception (codes 1 to 4: illegal function, address or value,
+// device failure) is an answer: the device is alive, it only rejected that
+// request. It must not count towards marking the device down, or a single
+// register the inverter does not accept would stop every write.
+bool is_exception(uint8_t error) { return error >= 0x01 && error <= 0x04; }
+
 void record(DeviceHealth& h, bool ok, uint8_t limit, const char* name,
             const char* what, uint8_t error) {
     const bool was_down = h.down;
-    health_record(h, ok, limit);
+    const bool answered = ok || is_exception(error);
+    health_record(h, answered, limit);
     if (ok) {
+        if (was_down) Serial.printf("[%s] answering again\n", name);
+        return;
+    }
+    if (answered) {
+        Serial.printf("[%s] %s rejected: %s\n", name, what, modbus_error_str(error));
         if (was_down) Serial.printf("[%s] answering again\n", name);
         return;
     }
@@ -132,4 +145,63 @@ void read_dht(SystemState& s, uint32_t now_ms) {
     } else if (env.health.down && !was_down) {
         Serial.println("[dht] down: no valid readings");
     }
+}
+
+namespace {
+
+void run_write(SystemState& s, WriteTable& writes, int index, uint32_t now_ms) {
+    uint16_t r = 0, value = 0;
+    inverter_write_wire(writes.entries[index], &r, &value);
+    uint8_t error = 0;
+    const bool ok = modbus_write(ModbusBus::Inverter, r, value, &error);
+    char what[24];
+    snprintf(what, sizeof(what), "write %u", (unsigned)r);
+    record(s.inverter.health, ok, fail_limit(s), "inverter", what, error);
+    write_done(writes, index, ok, now_ms);
+    if (ok) {
+        s.inverter.writes_ok++;
+    } else {
+        s.inverter.writes_failed++;
+    }
+}
+
+bool is_priority_read(ModbusTask t) {
+    return t == ModbusTask::InvStatus || t == ModbusTask::InvCondition ||
+           t == ModbusTask::GasBlock;
+}
+
+}  // namespace
+
+void run_modbus_pass(SystemState& s, ModbusAgenda& agenda, WriteTable& writes,
+                     bool writes_enabled, uint32_t now_ms) {
+    // Back from down: it may have restarted, so the configuration goes again.
+    if (s.inverter.was_down && !s.inverter.health.down) write_invalidate(writes, WriteGroup::Config);
+    s.inverter.was_down = s.inverter.health.down;
+
+    const bool can_write = writes_enabled && !s.inverter.health.down;
+    const bool fresh = inverter_outputs_fresh(s, now_ms);
+
+    // 1. Writes whose value changed.
+    if (can_write) {
+        const int w = write_next(writes, now_ms, fresh, true);
+        if (w >= 0) {
+            run_write(s, writes, w, now_ms);
+            return;
+        }
+    }
+    // 2. Status reads (32, 52) and the gas detector.
+    if (is_priority_read(agenda_peek(agenda))) {
+        run_modbus_task(agenda_next(agenda), s, now_ms);
+        return;
+    }
+    // 3. Refreshes that are due.
+    if (can_write) {
+        const int w = write_next(writes, now_ms, fresh, false);
+        if (w >= 0) {
+            run_write(s, writes, w, now_ms);
+            return;
+        }
+    }
+    // 4. Measurements and the version.
+    run_modbus_task(agenda_next(agenda), s, now_ms);
 }

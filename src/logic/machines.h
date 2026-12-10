@@ -20,7 +20,7 @@ struct CloudMachine {
 };
 
 // Startup -> Connected: the shared attributes arrived (a response or an
-// update that includes limit_power). Connected -> NoCloud: MQTT down for more
+// update that includes grid_import_kw). Connected -> NoCloud: MQTT down for more
 // than cloud_timeout_ms. NoCloud -> Connected: reconnected and the attributes
 // were received again (the request made at each connection).
 void cloud_update(CloudMachine& m, const ControlInputs& in, const ControlConfig& cfg);
@@ -58,8 +58,9 @@ void thermal_update(ThermalMachine& m, const ControlTemperature& t, const Contro
 
 enum class BatteryState : uint8_t { Offline, Standby, Charging, Discharging };
 
-// Offline if the BMS data is invalid or the BMS sleeps; otherwise by the
-// current against bat_idle_current_a (positive = charging).
+// Offline if the BMS data is invalid; otherwise by the current against
+// bat_idle_current_a (positive = charging). The BMS status byte is not used:
+// this BMS reports "sleep" whenever it is idle, with the contactors closed.
 BatteryState battery_state(const ControlInputs& in, const ControlConfig& cfg);
 
 // Texts of the client attributes (telemetria.md, 4).

@@ -28,7 +28,10 @@ constexpr uint16_t GRID_POWER = 192; // total grid power
 // --- Write: operation ----------------------------------------------------
 constexpr uint16_t POWER_ON = 650;           // write 1 to start
 constexpr uint16_t POWER_OFF = 651;          // write 1 to stop
-constexpr uint16_t GRID_POWER_SETPOINT = 353;// kW, 0.1 kW; negative = import from grid
+constexpr uint16_t AUTO_OFFGRID_DISABLE = 655; // 1 = no automatic switch to island (v1 used it)
+constexpr uint16_t GRID_POWER_SETPOINT = 353;// kW, 0.1 kW; negative = import from grid.
+                                             // A target, not a cap: without load, the
+                                             // surplus charges the battery up to 764
 constexpr uint16_t MAX_DISCHARGE_CURRENT = 763;  // A, 0.1 A
 constexpr uint16_t MAX_CHARGE_CURRENT = 764;     // A, 0.1 A
 
@@ -42,6 +45,8 @@ constexpr uint16_t BMS_MAX_CHARGE_CURRENT = 6005;
 constexpr uint16_t BMS_MAX_DISCHARGE_CURRENT = 6006;
 constexpr uint16_t BMS_MAX_CHARGE_POWER = 6007;     // kW, 0.1 kW
 constexpr uint16_t BMS_MAX_DISCHARGE_POWER = 6008;  // kW, 0.1 kW
+constexpr uint16_t BMS_CHARGE_CUTOFF_V = 6009;      // V, 0.1 V
+constexpr uint16_t BMS_DISCHARGE_CUTOFF_V = 6010;   // V, 0.1 V
 
 // --- Write: configuration --------------------------------------------------
 constexpr uint16_t BMS_TIMEOUT = 324;          // s, 0 = disabled

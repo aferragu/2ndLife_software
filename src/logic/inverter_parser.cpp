@@ -68,7 +68,10 @@ void inverter_parse_grid(const uint16_t* r, uint16_t grid_power, GridMeasurement
     o.v_a = s16(r[7], scale::VOLTAGE_V);
     o.v_b = s16(r[8], scale::VOLTAGE_V);
     o.v_c = s16(r[9], scale::VOLTAGE_V);
-    o.p_kw = s16(grid_power, scale::POWER_KW);
+    // Register 192 is negative when importing (bench, 9 Dec: -9.0 kW while
+    // charging from the grid). Published with import positive: telemetria.md,
+    // section on signs.
+    o.p_kw = -s16(grid_power, scale::POWER_KW);
 }
 
 namespace {

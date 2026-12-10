@@ -38,7 +38,7 @@ jobs:
         run: cp include/credentials.example.h include/credentials.h
 
       - name: Build
-        run: pio run -e esp32
+        run: pio run -e esp32 -e esp32_readonly
 
       - name: Build bench tests
         run: pio run -e hil_display -e hil_can -e hil_inverter -e hil_gas -e hil_dht_relay -e hil_mqtt

@@ -11,9 +11,9 @@
 
 // Parameters used by the control (telemetria.md, section 5).
 struct ControlConfig {
-    float limit_power_kw = 0;
-    float safe_limit_power_kw = 0;
-    float safe_limit_power_offgrid_kw = 0;
+    float grid_import_kw = 0;
+    float safe_ongrid_kw = 0;
+    float safe_offgrid_kw = 0;
     float charge_current_a = 0;
     float inv_max_discharge_a = 0;
     float soc_min_pct = 0;
@@ -34,7 +34,7 @@ struct ControlInputs {
 
     // ThingsBoard
     bool mqtt_connected = false;
-    uint32_t config_messages = 0;  // shared attribute messages with limit_power since boot
+    uint32_t config_messages = 0;  // shared attribute messages with grid_import_kw since boot
 
     // Inverter
     bool inverter_ok = false;  // answering (not down)
@@ -42,7 +42,6 @@ struct ControlInputs {
 
     // BMS
     bool bms_valid = false;  // every frame recent (bms_data_fresh)
-    bool bms_sleep = false;
     float bms_soc_pct = 0;
     float bms_voltage_v = 0;
     float bms_current_a = 0;  // positive = charging

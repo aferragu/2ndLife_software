@@ -6,9 +6,9 @@
 ControlConfig control_config(const SystemState& s) {
     const Params& p = s.params;
     ControlConfig c;
-    c.limit_power_kw = p.get(ParamId::LimitPower);
-    c.safe_limit_power_kw = p.get(ParamId::SafeLimitPower);
-    c.safe_limit_power_offgrid_kw = p.get(ParamId::SafeLimitPowerOffgrid);
+    c.grid_import_kw = p.get(ParamId::GridImport);
+    c.safe_ongrid_kw = p.get(ParamId::SafeOngrid);
+    c.safe_offgrid_kw = p.get(ParamId::SafeOffgrid);
     c.charge_current_a = p.get(ParamId::ChargeCurrentA);
     c.inv_max_discharge_a = p.get(ParamId::InvMaxDischargeA);
     c.soc_min_pct = p.get(ParamId::SocMinPct);
@@ -35,7 +35,6 @@ ControlInputs control_inputs(const SystemState& s, uint32_t now_ms) {
 
     const BmsData& b = s.bms;
     in.bms_valid = bms_data_fresh(b, now_ms, (uint32_t)s.params.get(ParamId::BmsTimeoutMs));
-    in.bms_sleep = b.status == BmsStatus::Sleep;
     in.bms_soc_pct = b.soc_pct;
     in.bms_voltage_v = b.voltage_v;
     in.bms_current_a = b.current_a;
@@ -64,6 +63,7 @@ void control_tick(SystemState& s, uint32_t now_ms) {
 
     c.outputs = resolve(c.inputs, c.config, c.cloud.state, c.grid.state, c.thermal.state,
                         c.protections);
+    if (c.inputs.bms_valid) c.bms_seen_valid = true;
     c.started = true;
 }
 

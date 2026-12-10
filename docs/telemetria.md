@@ -19,6 +19,25 @@ Estado: implementado en el firmware v2: la telemetría, los atributos compartido
 
 **Sufijo por unidad:** `_v`, `_a`, `_kw`, `_kvar`, `_kva`, `_hz`, `_c`, `_pct`, `_ms`. Las keys sin sufijo son adimensionales (factor de potencia, códigos, booleanos, estados).
 
+**Signos de potencia y corriente:**
+
+| Keys | Positivo | Negativo |
+| --- | --- | --- |
+| `grid_p_kw` | Se importa de la red | Se exporta a la red |
+| `inv_p_kw`, `inv_p_a_kw` a `inv_p_c_kw`, `inv_dc_p_kw`, `inv_dc_a` | El inversor entrega: descarga la batería | El inversor absorbe: carga la batería |
+| `bms_current_a` | La batería se carga | La batería se descarga |
+
+```
+red ── grid_p_kw ──┬── inv_p_kw ── inversor ── batería
+   (+ importa)      │  (+ entrega)               (bms_current_a: + carga)
+                    │
+                 cargador (consumo, no medido)
+```
+
+El inversor y el BMS informan así, salvo la red: el registro 192 es negativo cuando se importa, y el firmware le invierte el signo para publicarlo. Con esta convención, lo que consume el cargador es `grid_p_kw + inv_p_kw` (thingsboard.md, sección 4.3). Las corrientes de fase (`inv_i_*`, `grid_i_*`) son valores eficaces, siempre positivos.
+
+Ejemplo medido en el banco, cargando la batería desde la red sin consumo en el sitio: `grid_p_kw` ≈ 9,0, `inv_p_kw` ≈ −8,9, `inv_dc_a` ≈ −25 A, `bms_current_a` ≈ +23 A.
+
 **Opcional:** los campos marcados como opcionales no se envían por defecto. Se habilitan en el firmware si hacen falta para diagnóstico, y cuentan en el presupuesto de la sección 6.
 
 ## 2. Frecuencias
@@ -31,7 +50,7 @@ La lectura de los equipos y la publicación a ThingsBoard corren a frecuencias d
 | Control del inversor | 1 s | Lee el estado del inversor, escribe límites de corriente, setpoint y pasamanos BMS → registros 6000 |
 | Sensores del gabinete | 3 s | Lee DHT y alarma de gas, evalúa protecciones y control térmico |
 | Lectura de mediciones del inversor | igual al de telemetría | Lee los bloques AC, DC y red |
-| **Telemetría** | `telemetry_period_ms` (20 s por defecto) | Publica las series de la sección 3 |
+| **Telemetría** | `telemetry_period_ms` (15 s por defecto) | Publica las series de la sección 3 |
 | Atributos de cliente | por cambio | Publica los estados de la sección 4 cuando cambian, y todos al conectar |
 | Atributos compartidos | por cambio | ThingsBoard los envía cuando cambian; el ESP32 los pide todos al conectar |
 
@@ -44,7 +63,7 @@ Se publica un mensaje por grupo en cada período: BMS, inversor (incluye red) y 
 | Key | Unidad | Fuente | Descripción | Opcional |
 | --- | --- | --- | --- | --- |
 | `bms_voltage_v` | V | CAN 0x4210 | Tensión del pack | |
-| `bms_current_a` | A | CAN 0x4210 | Corriente del pack (convención de signo *a discutir*) | |
+| `bms_current_a` | A | CAN 0x4210 | Corriente del pack (positivo: carga; sección 1) | |
 | `bms_soc_pct` | % | CAN 0x4210 | Estado de carga | |
 | `bms_soh_pct` | % | CAN 0x4210 | Estado de salud | |
 | `bms_cell_v_max` | V | CAN 0x4230 | Tensión de la celda más alta | |
@@ -65,7 +84,7 @@ No se transmiten la temperatura promedio (0x4210), la identificación de las cel
 | --- | --- | --- | --- | --- |
 | `inv_fault` | 0/1 | Reg. 32, bit 0 | Falla del inversor | |
 | `inv_alarm` | 0/1 | Reg. 32, bit 1 | Alarma del inversor | |
-| `inv_p_kw` | kW | Reg. 122 | Potencia activa total del inversor | |
+| `inv_p_kw` | kW | Reg. 122 | Potencia activa total del inversor (positivo: entrega; sección 1) | |
 | `inv_pf` | | Reg. 125 | Factor de potencia total | |
 | `inv_dc_p_kw` | kW | Reg. 141 | Potencia del lado DC (batería) | |
 | `inv_freq_hz` | Hz | Reg. 100 | Frecuencia de salida | Sí |
@@ -83,7 +102,7 @@ No se transmiten la temperatura promedio (0x4210), la identificación de las cel
 | `grid_freq_hz` | Hz | Reg. 170 | Frecuencia de red | |
 | `grid_v_a`, `grid_v_b`, `grid_v_c` | V | Reg. 177–179 | Tensiones de fase de red | |
 | `grid_i_a`, `grid_i_b`, `grid_i_c` | A | Reg. 174–176 | Corrientes de fase de red | |
-| `grid_p_kw` | kW | Reg. 192 | Potencia intercambiada con la red | |
+| `grid_p_kw` | kW | Reg. 192, con el signo invertido | Potencia intercambiada con la red (positivo: importa; sección 1) | |
 
 No hay mediciones del lado de la carga: los registros 200–214 son del protocolo V3, que no se usa.
 
@@ -96,6 +115,19 @@ No hay mediciones del lado de la carga: los registros 200–214 son del protocol
 
 Solo se publican si la lectura es válida.
 
+### 3.5 Límites aplicados al inversor
+
+No son mediciones: son las corrientes máximas que el ESP32 decide y escribe en el inversor. Las calcula el resolvedor (estados.md, sección 3) en cada ciclo de control.
+
+| Key | Unidad | Fuente | Descripción | Opcional |
+| --- | --- | --- | --- | --- |
+| `inv_charge_limit_a` | A | Reg. 764 | Corriente máxima de carga escrita en el inversor: `charge_current_a` (rampa de ThingsBoard, R5) saturada con `bms_max_charge_a`, o 0 si el BMS no es válido | |
+| `inv_discharge_limit_a` | A | Reg. 763 | Corriente máxima de descarga escrita en el inversor: el mínimo entre `inv_max_discharge_a` y `bms_max_discharge_a`; 0 si el BMS no es válido o el SOC está en el mínimo; en isla, además, recortada a `safe_offgrid_kw` / `bms_voltage_v` | |
+
+No confundir con los otros dos límites de descarga, que son entradas de este: `bms_max_discharge_a` es lo que el BMS permite, e `inv_max_discharge_a` es el tope configurado desde ThingsBoard. `inv_discharge_limit_a` es lo que la batería puede entregar de verdad en ese momento, y es lo que usa ThingsBoard para calcular cuánto puede consumir el cargador (thingsboard.md, R3). Lo mismo para la carga: `inv_charge_limit_a` muestra cuánto quedó de la corriente pedida por la rampa después de saturarla con el BMS.
+
+Se publican mientras las salidas del control están vigentes, es decir, con la misma condición con que se escriben en el inversor (no más viejas que 3 s). Con el firmware compilado en modo de solo lectura (`INVERTER_READ_ONLY`) se publican igual: son los valores que se escribirían.
+
 ## 4. Atributos de cliente (ESP32 → ThingsBoard)
 
 Se publican cuando cambian, y todos juntos al conectar.
@@ -103,7 +135,7 @@ Se publican cuando cambian, y todos juntos al conectar.
 | Key | Tipo | Descripción |
 | --- | --- | --- |
 | `off_grid` | bool | No hay red (reg. 52, bit 13); el sistema opera en isla |
-| `sys_safe_mode` | bool | El ESP32 está aplicando `safe_limit_power` porque perdió ThingsBoard o recién arrancó |
+| `sys_safe_mode` | bool | El ESP32 está aplicando `safe_ongrid_kw` porque perdió ThingsBoard o recién arrancó |
 | `sys_thermal_state` | texto | `MONITOR` o `COOLING` |
 | `sys_config_rejected` | texto | Último atributo compartido rechazado por estar fuera de rango o ser incoherente: key y valor recibido |
 | `bat_state` | texto | `OFFLINE`, `CARGANDO`, `DESCARGANDO` o `STANDBY` (estados.md, 2.5) |
@@ -137,10 +169,10 @@ El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en fl
 
 | Key | Unidad | Default | Rango | Descripción |
 | --- | --- | --- | --- | --- |
-| `limit_power` | kW | = `safe_limit_power` | 0–60 | Potencia máxima tomada de la red (reg. 353, con signo negativo). Valor de operación típico: 40 kW |
-| `safe_limit_power` | kW | 35 | 0–60 | Potencia segura con red, usada sin conexión y al arrancar |
-| `safe_limit_power_offgrid` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
-| `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard. El ESP32 la satura con `bms_max_charge_a` |
+| `grid_import_kw` | kW | = `safe_ongrid_kw` | 0–60 | Objetivo de potencia tomada de la red (reg. 353, con signo negativo). No es un tope: si el cargador consume menos, el excedente carga la batería. Valor de operación típico: 40 kW |
+| `safe_ongrid_kw` | kW | 35 | 0–60 | Potencia segura con red. Es a la vez el objetivo de red del ESP32 sin conexión o al arrancar, y el tope del cargador cuando ThingsBoard pierde al ESP32 o EveMove pierde a ThingsBoard |
+| `safe_offgrid_kw` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
+| `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard (rampa R5, con máximo `I_MAX`). El ESP32 la satura con `bms_max_charge_a`. El default de 25 A lo dio Sebastián: es el valor hasta que ThingsBoard mande el primero, y el máximo de la rampa |
 | `inv_max_discharge_a` | A | 90 | 0–150 | Tope general de corriente de descarga |
 | `bat_max_charge_kw` | kW | 50 | 5–60 | Límite de potencia de carga del bloque de batería (registro 6007). Valor de referencia del pack, *a confirmar con Sebastián*: el control se hace por corriente y este límite solo actúa como respaldo |
 | `bat_max_discharge_kw` | kW | 50 | 5–60 | Ídem para descarga (registro 6008) |
@@ -155,16 +187,16 @@ Deben cumplir `soc_min_pct < soc_min_offgrid_pct`.
 | --- | --- | --- | --- | --- |
 | `cool_on_c` | °C | 35 | 25–60 | Por encima, se encienden los ventiladores |
 | `cool_off_c` | °C | 30 | 20–55 | Por debajo, se apagan los ventiladores |
-| `cool_pot_c` | °C | 50 | 35–70 | Por encima, aviso de temperatura alta a ThingsBoard (`prot_temp_high`) |
-| `cool_critical_c` | °C | 60 | 40–80 | Por encima, apagado del inversor con latch (`prot_temp_critical`) |
+| `cool_pot_c` | °C | 50 | 35–60 | Por encima, aviso de temperatura alta a ThingsBoard (`prot_temp_high`) |
+| `cool_critical_c` | °C | 60 | 40–60 | Por encima, apagado del inversor con latch (`prot_temp_critical`) |
 
-Se comparan contra el máximo entre la temperatura ambiente y la máxima de celda (sección 4.3 de arquitectura.md). Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c`. Los rangos son los límites que el firmware acepta desde ThingsBoard; un valor fuera de rango se rechaza. Defaults y rangos *a confirmar con Sebastián*. Sin heating por ahora, así que no hay umbrales de placas.
+Se comparan contra el máximo entre la temperatura ambiente y la máxima de celda (sección 4.3 de arquitectura.md). Deben cumplir `cool_off_c < cool_on_c < cool_pot_c < cool_critical_c`. Los rangos son los límites que el firmware acepta desde ThingsBoard; un valor fuera de rango se rechaza. Los topes de `cool_pot_c` y `cool_critical_c` están en 60 °C por ahora, para que un valor puesto desde ThingsBoard no lleve la protección por encima de lo que probablemente aguantan las celdas (batería de auto, probablemente NMC: del orden de 55–60 °C en descarga). Defaults y rangos *a confirmar con Sebastián*. Sin heating por ahora, así que no hay umbrales de placas.
 
 ### 5.3 Tiempos
 
 | Key | Unidad | Default | Rango | Descripción |
 | --- | --- | --- | --- | --- |
-| `telemetry_period_ms` | ms | 20000 | 10000–60000 | Período de publicación de telemetría |
+| `telemetry_period_ms` | ms | 15000 | 10000–60000 | Período de publicación de telemetría. 15 s es el compromiso entre detalle y volumen de datos: no afecta el control, que corre cada 1 s en el ESP32 |
 | `bms_timeout_ms` | ms | 5000 | 2000–8000 | Tiempo sin dato válido para `bms_data_ok = false` |
 | `cloud_timeout_ms` | ms | 30000 | 10000–120000 | Tiempo sin ThingsBoard para entrar en modo seguro |
 | `sensor_fail_count` | n | 3 | 1–10 | Lecturas fallidas seguidas para marcar un sensor como caído |
@@ -195,7 +227,7 @@ Se escriben al arrancar y cuando cambian.
 | `inv_cfg_ems_timeout_action` | 339 | 1 | Acción al vencer el timeout de EMS: 0 standby, 1 apagado. Cualquiera de las dos corta la carga del vehículo |
 | `inv_cfg_bms_timeout_s` | 324 | 10 | Tiempo sin datos en los registros 6000 para que el inversor deje de usar la batería |
 
-Los valores por defecto de esta tabla replican lo que escribe el EMS original del fabricante, según las capturas Modbus. Además, el firmware escribe con valores fijos, sin parámetro, 329 = 1, 334 = 1 y 351 = 2, como el EMS original. En el caso de 652 y 656, la tabla del protocolo dice que solo aceptan 1 (arrancar) o 2 (parar), pero el EMS escribe 0 en cada ciclo; se mantiene ese valor.
+Los valores por defecto de esta tabla replican lo que escribe el EMS original del fabricante, según las capturas Modbus. Además, el firmware escribe con valores fijos, sin parámetro, 329 = 1, 334 = 1 y 351 = 2, como el EMS original, y 655 = 0 (pase automático a isla). En el caso de 652 y 656, la tabla del protocolo dice que solo aceptan 1 (arrancar) o 2 (parar), pero el EMS escribe 0 en cada ciclo; se mantiene ese valor.
 
 ## 6. RPC (ThingsBoard → ESP32)
 
@@ -209,14 +241,16 @@ Comandos puntuales que necesitan confirmación. El ESP32 responde si se pudo eje
 
 Límite de ThingsBoard Cloud por dispositivo: 15.000 data points de telemetría por hora. La cuenta es: data points por hora = keys × 3600 / período en segundos.
 
-| Configuración | Keys | Período 20 s | Período 10 s |
-| --- | --- | --- | --- |
-| Solo campos obligatorios | 28 | 5.040 | 10.080 |
-| Con todos los opcionales | 41 | 7.380 | 14.760 (al borde del límite) |
+| Configuración | Keys | Período 20 s | Período 15 s | Período 10 s |
+| --- | --- | --- | --- | --- |
+| Solo campos obligatorios | 30 | 5.400 | 7.200 | 10.800 |
+| Con todos los opcionales | 43 | 7.740 | 10.320 | 15.480 (**pasa el límite**) |
 
-Se publican 3 mensajes por período: unos 540 mensajes por hora a 20 s.
+Se publican 4 mensajes por período: unos 960 mensajes por hora a 15 s.
 
-Regla: con todos los opcionales habilitados, el período no puede bajar de 9,8 s (solo con los obligatorios, de 6,7 s); conviene dejar margen sobre esos valores. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
+Regla: con todos los opcionales habilitados, el período no puede bajar de 10,4 s (solo con los obligatorios, de 7,2 s); conviene dejar margen sobre esos valores. El rango de `telemetry_period_ms` empieza en 10 s, así que **con los opcionales habilitados no hay que bajarlo de 11 s**. Los opcionales están deshabilitados por defecto (sección 1).
+
+*A confirmar con Sebastián:* si los opcionales se habilitan desde esta etapa. Con el período por defecto de 15 s y todos los opcionales quedan 10.320 data points por hora, dentro del límite. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
 
 ## 8. Migración desde el firmware actual
 

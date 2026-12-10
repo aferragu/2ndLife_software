@@ -38,7 +38,7 @@ BmsData bms_received_at(uint32_t t) {
 // --- Telemetry ---------------------------------------------------------------
 
 void test_telemetry_budget_matches_contract() {
-    // telemetria.md, section 7: 28 mandatory keys, 41 with the optional ones.
+    // telemetria.md, section 7: 30 mandatory keys, 43 with the optional ones.
     TelemetryItem items[TELEMETRY_MAX_ITEMS];
     BmsData b;
     InverterStatus st;
@@ -49,8 +49,24 @@ void test_telemetry_budget_matches_contract() {
     const size_t inv = telemetry_inverter(st, ac, dc, grid, true, false, items);
     const size_t inv_opt = telemetry_inverter(st, ac, dc, grid, true, true, items);
     const size_t env = telemetry_env(20, 50, items);
-    TEST_ASSERT_EQUAL(28, bms + inv + env);
-    TEST_ASSERT_EQUAL(41, bms + inv_opt + env);
+    const size_t ctl = telemetry_control(ControlOutputs(), items);
+    TEST_ASSERT_EQUAL(30, bms + inv + env + ctl);
+    TEST_ASSERT_EQUAL(43, bms + inv_opt + env + ctl);
+}
+
+void test_telemetry_control_limits() {
+    // The currents the ESP32 writes to the inverter (764, 763), which
+    // ThingsBoard uses to compute the charger limit (thingsboard.md, R3).
+    TelemetryItem items[TELEMETRY_MAX_ITEMS];
+    ControlOutputs o;
+    o.max_charge_a = 12.5f;
+    o.max_discharge_a = 71.4f;
+    const size_t n = telemetry_control(o, items);
+    TEST_ASSERT_EQUAL(2, n);
+    TEST_ASSERT_EQUAL_STRING("inv_charge_limit_a", items[0].key);
+    TEST_ASSERT_EQUAL_FLOAT(12.5f, items[0].value);
+    TEST_ASSERT_EQUAL_STRING("inv_discharge_limit_a", items[1].key);
+    TEST_ASSERT_EQUAL_FLOAT(71.4f, items[1].value);
 }
 
 void test_telemetry_keys_and_values() {
@@ -143,18 +159,18 @@ void test_shared_attributes_rejected_are_reported() {
     Params p = params_defaults();
     char rejected[128];
     const SharedAttribute attrs[] = {
-        {"limit_power", 40, "40"},
-        {"safe_limit_power", 99, "99"},      // out of range
+        {"grid_import_kw", 40, "40"},
+        {"safe_ongrid_kw", 99, "99"},      // out of range
         {"cool_on_c", 25, "25"},             // below cool_off_c (30): inconsistent
         {"V1", 3.2, "3.2"},                  // old key: ignored, not reported
         {"soc_min_pct", NAN, "\"abc\""},     // not a number
     };
     const size_t applied = shared_attributes_apply(p, attrs, 5, rejected, sizeof(rejected));
     TEST_ASSERT_EQUAL(1, applied);
-    TEST_ASSERT_EQUAL_FLOAT(40, p.get(ParamId::LimitPower));
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeLimitPower));
+    TEST_ASSERT_EQUAL_FLOAT(40, p.get(ParamId::GridImport));
+    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeOngrid));
     TEST_ASSERT_EQUAL_STRING(
-        "safe_limit_power=99 (out of range); cool_on_c=25 (inconsistent); "
+        "safe_ongrid_kw=99 (out of range); cool_on_c=25 (inconsistent); "
         "soc_min_pct=\"abc\" (out of range)",
         rejected);
 }
@@ -163,11 +179,11 @@ void test_shared_attributes_rejected_text_truncated() {
     Params p = params_defaults();
     char rejected[40];
     const SharedAttribute attrs[] = {
-        {"safe_limit_power", 99, "99"},
-        {"limit_power", 99, "99"},
+        {"safe_ongrid_kw", 99, "99"},
+        {"grid_import_kw", 99, "99"},
     };
     shared_attributes_apply(p, attrs, 2, rejected, sizeof(rejected));
-    TEST_ASSERT_EQUAL_STRING("safe_limit_power=99 (out of range)", rejected);
+    TEST_ASSERT_EQUAL_STRING("safe_ongrid_kw=99 (out of range)", rejected);
 }
 
 void test_shared_attributes_none_rejected() {
@@ -237,6 +253,7 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_telemetry_budget_matches_contract);
     RUN_TEST(test_telemetry_keys_and_values);
+    RUN_TEST(test_telemetry_control_limits);
     RUN_TEST(test_bms_fresh_needs_every_frame_recently);
     RUN_TEST(test_attribute_published_only_on_change);
     RUN_TEST(test_attributes_all_again_after_reconnection);

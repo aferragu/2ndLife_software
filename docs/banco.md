@@ -1,11 +1,12 @@
 # Pruebas de banco
 
-Dos partes:
+Tres partes:
 
 - **[Parte 1](#parte-1--un-periférico-por-vez):** una prueba por periférico, para verificar el cableado y el equipo de a uno.
 - **[Parte 2](#parte-2--firmware-de-la-etapa-4-control-en-seco):** el firmware de la etapa 4 completo, con el control calculando sus salidas sin escribirlas en el inversor.
+- **[Parte 3](#parte-3--firmware-de-la-etapa-5-escrituras-al-inversor):** el firmware de la etapa 5, que **escribe en el inversor**.
 
-Ninguna de las dos escribe en el inversor. Cableado y pines: [hardware_connection.md](hardware_connection.md).
+Las partes 1 y 2 no escriben en el inversor. Cableado y pines: [hardware_connection.md](hardware_connection.md).
 
 ---
 
@@ -74,11 +75,11 @@ Si hay que cambiar la variante, probar `INITR_GREENTAB` o `INITR_REDTAB` en `src
 **Qué mirar** (en el monitor y en el dispositivo de prueba):
 
 - [ ] El monitor muestra `MQTT connected`.
-- [ ] En *Latest telemetry* aparecen las keys `bms_*`, `inv_*`, `grid_*` y `env_*` de [telemetria.md](telemetria.md), cada 20 s.
+- [ ] En *Latest telemetry* aparecen las keys `bms_*`, `inv_*`, `grid_*` y `env_*` de [telemetria.md](telemetria.md), cada 15 s.
 - [ ] En *Client attributes* aparecen `sys_fw_version` (`bench-test`), `inv_fw_version` y los `*_ok` en `true`. La tabla muestra 10 por página: algunos quedan en la segunda.
-- [ ] Al agregar el atributo compartido `telemetry_period_ms` = 30000, el monitor muestra `parameter telemetry_period_ms: 20000 -> 30000` y la telemetría pasa a cada 30 s.
+- [ ] Al agregar el atributo compartido `telemetry_period_ms` = 30000, el monitor muestra `parameter telemetry_period_ms: 15000 -> 30000` y la telemetría pasa a cada 30 s.
 - [ ] El token de prueba es el correcto: si el monitor muestra `connection failed (state 5)`, ThingsBoard lo rechaza.
-- [ ] Al poner `safe_limit_power` = 99, aparece `sys_config_rejected` = `safe_limit_power=99 (out of range)` y el monitor no muestra el cambio. Al mandar después un valor válido, `sys_config_rejected` queda vacío.
+- [ ] Al poner `safe_ongrid_kw` = 99, aparece `sys_config_rejected` = `safe_ongrid_kw=99 (out of range)` y el monitor no muestra el cambio. Al mandar después un valor válido, `sys_config_rejected` queda vacío.
 - [ ] El RPC `reset_protection` (desde un widget o la API) recibe `{"ok": false, "error": "protections not implemented yet"}`.
 - [ ] Cortando internet en el router, con el WiFi andando: el monitor sigue mostrando una línea cada 5 s (el lazo no se traba), `longest pass` no pasa de unos 4000 ms y no hay reinicios. Al volver internet, reconecta solo (reintentos a los 5, 10, 20 y cada 30 s).
 
@@ -121,7 +122,7 @@ Si da `response timed out`, la alarma no contestó nada: es cableado o configura
 - [ ] Tiempos por transacción: decenas de milisegundos. Anotar mínimo, promedio y máximo.
 - [ ] **Registro 52, bit 13:** con la red conectada debe dar `grid present 1`. Si se puede cortar la red de forma segura, debe pasar a 0. Si da al revés, la versión en chino de la tabla está mal y hay que invertir `inverter_grid_present()`.
 - [ ] Potencias, tensiones y frecuencia razonables, comparadas con la pantalla del inversor.
-- [ ] La llave R-EMS RTU del inversor en ON.
+- [ ] La llave R-EMS RTU del inversor: ver "RS485: problemas abiertos" (con el EMS original va en OFF; con nuestro módulo, a determinar).
 
 ## 7. Firmware completo
 
@@ -137,13 +138,71 @@ Con todo verificado, el firmware (`pio run -e esp32 -t upload -t monitor`) muest
 | Fecha | Prueba | Resultado | Notas (valores anotados, problemas) |
 | --- | --- | --- | --- |
 | 2026-12-02 | `hil_dht_relay` | OK | DHT: 28 lecturas seguidas sin fallas, ~20,7 °C y 43 %. Relé: se prende y apaga con `f`; activo en alto (`HIGH` = encendido), como supone el firmware. La temperatura sube al calentar el sensor con la mano |
-| 2026-12-02 | `hil_mqtt` | OK, con pendientes | Conecta y publica la telemetría y los atributos de cliente. Atributos compartidos: `telemetry_period_ms` = 30000 se aplica; `safe_limit_power` = 99 se rechaza y queda en `sys_config_rejected`; con 30 se aplica y `sys_config_rejected` se vacía. Pendientes: el corte de internet con el WiFi andando, y el RPC (se prueba en la etapa 4, cuando haga algo) |
+| 2026-12-02 | `hil_mqtt` | OK, con pendientes | Conecta y publica la telemetría y los atributos de cliente. Atributos compartidos: `telemetry_period_ms` = 30000 se aplica; `safe_limit_power` (hoy `safe_ongrid_kw`) = 99 se rechaza y queda en `sys_config_rejected`; con 30 se aplica y `sys_config_rejected` se vacía. Pendientes: el corte de internet con el WiFi andando, y el RPC (se prueba en la etapa 4, cuando haga algo) |
 | 2026-12-02 | `hil_gas` | Falla | `response timed out` en todas las lecturas (la alarma no contesta). Causa: DE y RE mal conectados en el MAX485 del gas (lo mismo que en el del inversor); queda pendiente corregirlo y repetir la prueba |
 | 2026-12-02 | `hil_can` | OK, con pendientes | `MCP2515: ready`. Llegan los seis frames, unas 9 por segundo, con edad menor a 1 s; `requests` queda en 1 (un solo pedido alcanza); `overflows` 0. Hay otras ~9 tramas por segundo de IDs que el firmware no usa (`ignored`). El BMS responde con **dirección 0** (IDs 0x4210 a 0x4280 sin sumar nada). Valores en reposo: 346,5 V, SOC 99 %, SOH 100 %, celdas 3,829–3,857 V, 15–17 °C, estado *sleep*, pedido de balanceo activo, sin fallas, alarmas ni protecciones. Límites del BMS: corte de carga 373 V y de descarga 265 V; corriente máxima de carga 50 A y de descarga 81 A. `heartbeat` siempre en 0. Pendientes: el signo de la corriente cargando y descargando; comparar los valores con el software del BMS; 0 A se muestra como corriente positiva (+0,00004 A: el ESP32 fusiona la multiplicación por 0,1 y la resta del offset en coma flotante), a corregir aplicando el offset en enteros |
 | 2026-12-02 | `hil_inverter` | Falla, pendiente | Primero `response timed out` en todas las lecturas. Faltaba conectar un pin del MAX485: con eso algunas lecturas responden. DE y RE siguen sin puentear; se repite la prueba cuando estén puenteados. La configuración (pines 17/16/4, 115200 bps, dirección 1) es la misma de v1 |
 | | | | |
 
 ---
+
+## RS485: problemas abiertos (8 de diciembre)
+
+Ninguno de los dos buses RS485 lee con nuestros módulos. Hasta resolverlo no se puede probar el firmware completo con el inversor ni con la alarma de gas. El CAN no está afectado: el BMS lee bien con el módulo a 5 V (confirmado el 8 de diciembre).
+
+### Lo que se sabe
+
+| Bus | Hechos |
+| --- | --- |
+| **Inversor** | Le contesta al **EMS original** (sniffer el 8 de diciembre), así que el inversor, su puerto `RTU EMS` y su configuración (dirección 1, 115200) están bien. Con nuestro módulo el pedido **sale completo e idéntico** al del EMS (por ejemplo, registro 32, cantidad 1) y el inversor **no contesta**: `response timed out` (unos 2009 ms, el timeout completo de la biblioteca: no vuelve ni un byte). Se probó con el módulo a 5 V y a 3,3 V, con A y B verificados, alimentando el ESP32 de la misma fuente que el EMS y también desde la PC (otra masa). El sniffer estaba **en los bornes del inversor**, en otra PC: el pedido **llega** bien hasta el inversor |
+| **Gas** | **Nunca leyó**, ni con la v1 ni ahora. `response timed out` con los dos módulos MAX485 (también con el del inversor) y a 5 V y 3,3 V. La dirección (1), la velocidad (9600 8N1) y los registros (7000–7015) salen del código de la v1 y nunca se confirmaron con el equipo |
+| **Código** | La parte Modbus de la v1 (la de Nicolás) y la actual son iguales: mismos pines (inversor TX 17, RX 16, DE/RE 4; gas TX 27, RX 26, DE/RE 25), velocidades, direcciones, manejo del DE/RE y biblioteca (ModbusMaster 2.0.1). La diferencia está en el hardware o en el armado |
+| **Cableado del ESP32** | DI al GPIO 27, RO al 26, DE y RE juntos al 25 (gas); ídem 17, 16 y 4 (inversor), en las patas marcadas P27, etc., de la placa de expansión |
+
+**Tensión entre A y B en reposo** (tester, bus con poco tráfico): **decenas de mV con el EMS original, unos 3 mV con nuestro módulo.** La norma pide al menos 200 mV en reposo para que los receptores distingan el reposo del ruido.
+
+**Registro del 2 de diciembre:** dice que con el inversor "algunas lecturas responden". No es seguro que haya leído: en ese momento RE estaba a GND y DE sin puentear.
+
+### Hipótesis principal: falta polarización
+
+Entre tramas nadie transmite, y lo que mantiene la línea en reposo (A por encima de B) son resistencias de polarización. Con unos 3 mV, el receptor del inversor ve ruido, se desincroniza y no reconoce el comienzo del pedido, aunque el pedido salga perfecto. Explica a la vez:
+
+- que con el EMS ande y con nuestro módulo no, con la trama idéntica: el EMS trae algo de polarización; nuestro módulo trae una resistencia de 120 Ω que tira el reposo a casi cero y, como mucho, una polarización débil;
+- que la llave R-EMS en ON haya dejado mudo al inversor también con el EMS (4 de diciembre): sumó 120 Ω y bajó todavía más el reposo;
+- que el gas no conteste nunca: mismo tipo de módulo;
+- que `hil_inverter` "oscilara" antes.
+
+No explica todo con certeza: el EMS también da menos de 200 mV y anda. Por eso hay que probarlo.
+
+**Por qué el sniffer entiende la trama y el inversor no:** los adaptadores USB-RS485 modernos suelen traer receptores *fail-safe*, que con la línea en 0 V interpretan reposo y decodifican bien. Un receptor más viejo, como el que puede tener el inversor, con 0 V queda en zona indefinida.
+
+**Otra posibilidad:** espacios de tiempo entre bytes dentro de la trama, que el sniffer tolera (espera hasta 1,85 ms) y el inversor no. Solo se ve con osciloscopio.
+
+**A confirmar:** si el EMS estaba físicamente desconectado del bus durante las pruebas con nuestro módulo, o solo apagado (un transceptor apagado pero conectado puede cargar la línea). Y si alguna vez el inversor le contestó a nuestros módulos: puede que nunca haya andado.
+
+### La llave R-EMS RTU del inversor
+
+Conecta una resistencia de 120 Ω entre A y B en el inversor.
+
+- **Con el EMS original: OFF** (confirmado el 4 de diciembre: en ON el inversor dejó de responder).
+- **Con nuestro módulo: a determinar.** Con la hipótesis de la polarización, en ON empeora (agrega carga sin agregar polarización); la propuesta es OFF y polarización en nuestro módulo. Se decide con la prueba del paso 4 del plan.
+
+### Plan
+
+Cada paso descarta algo antes de pasar al siguiente.
+
+1. **Nicolás:** si le anduvo el inversor (y el gas) y cómo: qué módulo, alimentación (5 o 3,3 V), si le sacaron la resistencia de 120 Ω o agregaron otras, a qué bornes del inversor, con o sin el EMS, posición de la llave R-EMS, cable, masa. Fotos si tiene.
+2. **Patas de la placa de expansión:** con el tester en continuidad, de P27 al pin GPIO27 del módulo ESP32; ídem P26, P25, P17, P16 y P4.
+3. **Cada módulo:** chip (MAX485 va a 5 V), alimentación, DE y RE juntos al pin correcto, GND común con el equipo, A y B en los bornes correctos (fila `RTU EMS` del inversor; bornera del detector). Anotar las resistencias que trae soldadas cerca de A y B (una de 120 Ω marcada "121" y otras dos hacia VCC y GND).
+4. **Adaptador USB-RS485 como maestro, antes de modificar nada:** solo el adaptador en A y B del inversor (sin nuestro módulo ni el EMS), desde una PC con QModMaster o Modbus Poll (115200 8N1, dirección 1, función 03, registro 32, cantidad 1). Si contesta, medir A–B en reposo con el adaptador solo: más de 200 mV confirma la polarización. Si no contesta, no es nuestro hardware: es el bus o el inversor sin el EMS.
+5. **Polarización:** agregar a nuestro módulo una resistencia de 1 kΩ de A a 5 V y otra de 1 kΩ de B a GND (en bornes o protoboard, sin soldar). Medir A–B en reposo: tiene que pasar los 200 mV (unos 280 mV con los 120 Ω del módulo). Probar `hil_inverter` con la llave R-EMS en OFF.
+   Alternativas a las resistencias en el aire: sacar del módulo la resistencia de 120 Ω (marcada "121"), poner las resistencias en las borneras de tornillo con un dupont al pin VCC o GND, o cambiar a un módulo con polarización o receptor *fail-safe*.
+6. **Si con polarización sigue sin contestar:** osciloscopio en DI (17) y DE (4), y en A–B, para ver espacios entre bytes o el momento en que baja el DE.
+7. **Gas:** con el bus del inversor resuelto, aplicar lo mismo al módulo del gas. Conseguir marca y modelo del detector y su manual: si habla Modbus RTU, dirección, velocidad, paridad y registros.
+
+### Qué se puede probar mientras tanto
+
+El firmware de la etapa 4 no escribe en el inversor. De la parte 2, **E1 a E7 no dependen del RS485**. Quedan bloqueados **E8** (gas) y **E9** (red e isla).
 
 # Parte 2 — Firmware de la etapa 4 (control en seco)
 
@@ -160,7 +219,7 @@ El objetivo es confirmar que las lecturas reales llegan bien a la lógica, que y
   pio run -e esp32 -t upload -t monitor
   ```
 - **Dispositivo de ThingsBoard:** el firmware completo usa `TB_ACCESS_TOKEN`. Para el banco conviene que sea el **dispositivo de prueba**: poner su token también en `TB_ACCESS_TOKEN` mientras dure la prueba.
-- **Atributos compartidos:** en el dispositivo, **borrar** `limit_power` si existe (se agrega en el paso 2).
+- **Atributos compartidos:** en el dispositivo, **borrar** `grid_import_kw` si existe (se agrega en el paso 2).
 - **Equipos:** BMS por CAN, DHT y relé de ventiladores. El inversor y la alarma de gas, si ya tienen DE y RE puenteados.
 - **Inversor:** no puede haber otro EMS en el mismo bus RS485 (un solo maestro Modbus). Si el inversor está encendido y tenía configurado el timeout de EMS, se va a apagar a los 30 s porque nadie le escribe: es esperable.
 - **RPC:** para mandar `reset_protection` hace falta un dashboard con el widget *RPC debug terminal* (en *Control widgets*) apuntando al dispositivo. Ahí se escribe `reset_protection {"target":"thermal"}` y se ve la respuesta.
@@ -189,13 +248,13 @@ Cada 10 s el monitor muestra un bloque. Las líneas del control son estas:
 
 ## E2. Modo seguro al arrancar
 
-Sin `limit_power` en el dispositivo:
+Sin `grid_import_kw` en el dispositivo:
 
 - [ ] `cloud STARTUP (safe mode 1)` aunque MQTT esté conectado.
-- [ ] `353 = -35.0 kW` (`safe_limit_power`).
+- [ ] `353 = -35.0 kW` (`safe_ongrid_kw`).
 - [ ] En ThingsBoard, `sys_safe_mode = true`.
 
-Agregar el atributo compartido `limit_power` = 40 (Integer o Double). En el ciclo siguiente:
+Agregar el atributo compartido `grid_import_kw` = 40 (Integer o Double). En el ciclo siguiente:
 
 - [ ] `cloud CONNECTED (safe mode 0)`.
 - [ ] `353 = -40.0 kW`.
@@ -208,7 +267,7 @@ Con el BMS válido (`bms invalid 0`):
 - [ ] `764 charge` = el menor entre `charge_current_a` (25) y la corriente máxima de carga del BMS (50 en la parte 1): **25 A**.
 - [ ] `763 discharge` = el menor entre `inv_max_discharge_a` (90) y la máxima de descarga del BMS (81): **81 A**.
 - [ ] Cambiar `charge_current_a` a 10: `764 charge 10.0 A`.
-- [ ] Cambiar `limit_power` a 30: `353 = -30.0 kW`. Volverlo a 40.
+- [ ] Cambiar `grid_import_kw` a 30: `353 = -30.0 kW`. Volverlo a 40.
 
 ## E4. Pérdida de ThingsBoard
 
@@ -265,6 +324,137 @@ Al terminar, **volver los cuatro umbrales a sus valores por defecto, en este ord
 **No se prueban en el banco:** el SOC mínimo y el SOC bajo en isla (haría falta descargar la batería) y el signo de la corriente (haría falta cargarla o descargarla). Están cubiertos por las pruebas de la PC y quedan para la etapa 5.
 
 ## Registro de la parte 2
+
+| Fecha | Paso | Resultado | Notas |
+| --- | --- | --- | --- |
+| | | | |
+
+---
+
+# Parte 3 — Firmware de la etapa 5 (escrituras al inversor)
+
+El firmware de la etapa 5 hace lo mismo que el de la etapa 4 y además **escribe las salidas en el inversor**: la configuración, el bloque de batería (6000 a 6010), los límites de corriente (763, 764), el setpoint de red (353) y el encendido o apagado (650 o 651). Qué escribe y cuándo: [firmware.md](firmware.md), sección 3. En qué se diferencia del EMS original: [ems_original.md](ems_original.md), sección 8.
+
+La prueba va de menos a más: primero sin escribir (F1), después escribiendo sin carga (F2 a F10), y la isla al final (F11).
+
+## Antes de empezar
+
+- **Parte 2 hecha:** las salidas calculadas ya se verificaron con la etapa 4.
+- **Firmware:** la rama de la etapa 5.
+  ```
+  git fetch
+  git checkout firmware/etapa-5
+  ```
+- **Un solo maestro en el RS485:** el ESP32 es el único que le habla al inversor. Nada del EMS original ni de v1 conectado.
+- **DE y RE puenteados** en el MAX485 del inversor, y `hil_inverter` respondiendo (parte 1, prueba 6).
+- **Sin vehículo ni cargador** conectados, salvo donde se indica.
+- **Alguien junto al inversor** con acceso a su seccionador, por si hay que cortarlo a mano.
+- **Dispositivo de prueba** de ThingsBoard en `TB_ACCESS_TOKEN`, con `grid_import_kw` = 40 y los demás atributos compartidos en sus valores por defecto (los umbrales de temperatura, sobre todo).
+
+## Cómo leer el resumen
+
+Además de las líneas de la parte 2, el resumen cada 10 s trae:
+
+```
+  inverter writes: ok 152, failed 0
+  outputs: inverter ON (650), 353 = -40.0 kW, 764 charge 25.0 A, 763 discharge 81.0 A, 6000s BMS values, fans OFF
+```
+
+- `inverter writes`: escrituras hechas y fallidas desde el arranque. En régimen suben entre 30 y 60 cada 10 s.
+- `outputs`: ahora sin "(read-only build, not written)": lo que se muestra es lo que se escribe.
+- Entre resúmenes pueden aparecer líneas del log:
+  - `[inverter] write 6009 rejected: illegal data address`: el inversor respondió que no acepta ese registro o ese valor. **Anotar cuál.**
+  - `[inverter] write 353 failed: response timed out`: no respondió (cableado, o el inversor apagado).
+
+## F1. Solo lectura
+
+```
+pio run -e esp32_readonly -t upload -t monitor
+```
+
+- [ ] Al arrancar dice `(read-only: no writes to the inverter)`.
+- [ ] La línea `outputs` dice `(read-only build, not written)` y `inverter writes: ok 0, failed 0`.
+- [ ] Las salidas coinciden con las de la parte 2 (E2 y E3) con los mismos atributos.
+- [ ] El inversor responde (`inverter: up`) y no cambia de estado: nadie le escribe.
+- [ ] En la telemetría del dispositivo aparecen `inv_charge_limit_a` e `inv_discharge_limit_a` con los mismos valores que `764 charge` y `763 discharge` de la línea `outputs` (en solo lectura se publican igual).
+- [ ] Si ya están cargados los campos calculados (thingsboard.md, 2.3), `evse_limit_kw` aparece en los atributos de servidor. Con `evse_mode` = `NORMAL`, 40 kW de red y la batería en 81 A a unos 350 V: 40 + 81 × 350 / 1000 × 0,95 = 66,9, limitado a **60 kW**.
+
+## F2. Secuencia de arranque
+
+Con el inversor encendido y conectado:
+
+```
+pio run -e esp32 -t upload -t monitor
+```
+
+- [ ] En los primeros segundos, `inverter writes` llega a unas 28 escrituras con `failed 0`: la configuración, el bloque de batería, los límites, el setpoint y el encendido al final. Si el BMS todavía no dio un dato válido, son 17 y el bloque de batería sale después.
+- [ ] Ninguna línea `rejected`. Si aparece, anotar el registro: si es uno del bloque de batería que el EMS original no escribe (6000, 6001, 6002, 6004, 6007 a 6010), se vuelve a escribir solo 6003, 6005 y 6006.
+- [ ] En la línea `inverter:` del resumen, `run 1`: el inversor arrancó con el 650.
+- [ ] `inverter writes` sigue subiendo, entre 30 y 60 cada 10 s, y `failed` queda en 0.
+
+## F3. Carga de la batería desde la red
+
+El 353 es un **objetivo** de potencia de red (ya probado): sin consumo en el sitio, el inversor importa los 40 kW y todo va a la batería, hasta el límite de carga (764). Es la forma normal de cargar la batería.
+
+- [ ] La batería empieza a cargar: `battery CARGANDO`, y la corriente del BMS es **positiva**. Esto verifica el **signo de la corriente** (pendiente de la parte 1).
+- [ ] La corriente de carga queda cerca de **25 A** (`charge_current_a`). Anotar el valor real.
+- [ ] Cambiar `charge_current_a` a 10: la corriente baja a unos 10 A en unos segundos.
+- [ ] Cambiar `charge_current_a` a 0: la batería deja de cargar (`battery STANDBY`).
+- [ ] Volver `charge_current_a` a 25.
+
+Si la batería está llena (SOC 99 %), el BMS puede no aceptar carga: anotarlo y seguir.
+
+## F4. Descarga (si hay alguna carga en el sitio)
+
+- [ ] Con una carga de unos pocos kW y `grid_import_kw` = 0 (setpoint 0: no tomar nada de la red), la batería entrega lo que consume la carga: `battery DESCARGANDO`, corriente **negativa**, y la potencia de red (`grid` en la línea de mediciones) cerca de 0.
+- [ ] Volver `grid_import_kw` a 40.
+
+## F5. Modo seguro
+
+- [ ] Apagar el WiFi más de 30 s: `cloud NO_CLOUD`, y el setpoint pasa a **−35 kW** (`safe_ongrid_kw`). El inversor sigue funcionando.
+- [ ] Volver a prender el WiFi: al llegar los atributos, el setpoint vuelve a −40 kW.
+
+## F6. Apagado por protección y rearme
+
+Con los umbrales bajos de la parte 2 (E5 y E6: `cool_off_c` 22, `cool_on_c` 25, `cool_pot_c` 35, `cool_critical_c` 40, en ese orden):
+
+- [ ] Calentar el DHT por encima de 40 °C: `inverter OFF (651)`, y **el inversor se apaga de verdad** (`run 0` en el resumen).
+- [ ] Al enfriarse, sigue apagado (latch).
+- [ ] Por debajo de 35 °C, `reset_protection {"target":"thermal"}` responde `reset` y **el inversor vuelve a arrancar** (`run 1`).
+- [ ] Volver los umbrales a 60, 50, 35 y 30, en ese orden.
+
+## F7. Pérdida del BMS
+
+- [ ] Desconectar el CAN: a los 5 s, `bms invalid 1`. Si la batería estaba cargando (F3), deja de cargar: el firmware escribe 0 en 763, 764 y en las corrientes del bloque de batería. El inversor sigue funcionando con la red.
+- [ ] Reconectar: vuelve a cargar solo.
+
+## F8. ESP32 caído
+
+Verifica los timeouts del inversor (331 = 30 s y 339 = 1, apagado):
+
+- [ ] Apretar el botón de reset del ESP32: arranca de nuevo en unos segundos y el inversor **no** se apaga.
+- [ ] Desenchufar el ESP32: a los 30 s **el inversor se apaga solo**. Anotar el tiempo real.
+- [ ] Enchufarlo de nuevo: repite la secuencia de arranque (F2) y el inversor vuelve a arrancar.
+
+## F9. Inversor caído
+
+- [ ] Desconectar el RS485 del inversor: a las 3 fallas, `inverter: DOWN` y dejan de subir las escrituras.
+- [ ] Reconectar: `[inverter] answering again`, y `inverter writes` sube de golpe unas 13: se reescribe toda la configuración, por si el inversor se reinició.
+
+## F10. Carga del bus y configuración
+
+- [ ] `loop: ... max` por debajo de unos 300 ms la mayor parte del tiempo, salvo en las vueltas que intentan conectar a ThingsBoard (hasta unos 4 s).
+- [ ] Las lecturas de mediciones (`inverter measurements`) se siguen actualizando cada 15 s, y la alarma de gas (si responde) cada 3 s.
+- [ ] Apagar y prender el inversor desde su seccionador, con el ESP32 andando. Al volver, la configuración tiene que seguir aplicada: el inversor arranca y carga como en F3 sin que el ESP32 la reescriba (no hay `answering again` si el corte fue corto). Si no carga, el inversor perdió la configuración: anotarlo, hay que volver al refresco periódico.
+
+## F11. Isla (si se puede cortar la red de forma segura)
+
+- [ ] Cortar la red: **el inversor pasa a isla solo** (655 = 0). A los 5 s, `grid ISLAND`, el setpoint pasa a 0 y la descarga se limita a unos 72 A.
+- [ ] Con una carga chica conectada, el inversor la alimenta desde la batería.
+- [ ] Volver la red: el inversor vuelve a conectarse solo, y a los 5 s `grid ON_GRID`.
+- [ ] **Queda para el campo:** qué pasa con la tensión si el cargador del vehículo no baja la potencia a tiempo al pasar a isla.
+
+## Registro de la parte 3
 
 | Fecha | Paso | Resultado | Notas |
 | --- | --- | --- | --- |

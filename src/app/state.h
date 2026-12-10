@@ -30,6 +30,9 @@ struct InverterState {
     DeviceHealth health;
     char version[96] = {};            // inv_fw_version; empty until read
     uint8_t version_attempts = 0;     // the read is given up after a few
+    bool was_down = false;            // to notice when it answers again
+    uint32_t writes_ok = 0;
+    uint32_t writes_failed = 0;
 };
 
 struct GasState {
@@ -49,7 +52,7 @@ struct CloudState {
     bool connected = false;           // MQTT session with ThingsBoard
     uint32_t connected_ms = 0;        // last time it was seen connected
     uint32_t connections = 0;         // successful connections since boot
-    uint32_t config_messages = 0;     // shared attribute messages with limit_power
+    uint32_t config_messages = 0;     // shared attribute messages with grid_import_kw
     char config_rejected[128] = {};   // sys_config_rejected; empty if none
 };
 

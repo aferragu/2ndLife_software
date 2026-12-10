@@ -9,11 +9,16 @@ namespace {
 // Ranges marked as proposals there are the initial values used here.
 // Inverter configuration defaults replicate what the original EMS writes
 // (Modbus captures of the manufacturer EMS).
+// thingsboard/params_json.py reads this table to load the defaults into a
+// ThingsBoard device: keep one entry per line, in this format.
 const ParamDef DEFS[PARAM_COUNT] = {
     // key                         storage   default   min       max        integer
-    {"limit_power",                "lim_p",   35,       0,        60,        false},
-    {"safe_limit_power",           "safe_p",  35,       0,        60,        false},
-    {"safe_limit_power_offgrid",   "safe_p_og", 25,     0,        60,        false},
+    // Storage keys keep the names of the former limit_power,
+    // safe_limit_power and safe_limit_power_offgrid, so values saved in
+    // flash survive the rename.
+    {"grid_import_kw",             "lim_p",   35,       0,        60,        false},
+    {"safe_ongrid_kw",             "safe_p",  35,       0,        60,        false},
+    {"safe_offgrid_kw",            "safe_p_og", 25,     0,        60,        false},
     {"charge_current_a",           "chg_a",   25,       0,        150,       false},
     {"inv_max_discharge_a",        "dis_a",   90,       0,        150,       false},
     // Power limits of the battery data block (6007, 6008). Fixed reference
@@ -28,10 +33,14 @@ const ParamDef DEFS[PARAM_COUNT] = {
 
     {"cool_on_c",                  "cool_on", 35,       25,       60,        false},
     {"cool_off_c",                 "cool_off", 30,      20,       55,        false},
-    {"cool_pot_c",                 "cool_pot", 50,      35,       70,        false},
-    {"cool_critical_c",            "cool_crit", 60,     40,       80,        false},
+    // Upper limits at 60 C for now: a value set from ThingsBoard cannot take
+    // the protection above what the cells are likely to stand (EV battery,
+    // probably NMC: around 55-60 C). To be confirmed with Sebastián against
+    // the pack datasheet.
+    {"cool_pot_c",                 "cool_pot", 50,      35,       60,        false},
+    {"cool_critical_c",            "cool_crit", 60,     40,       60,        false},
 
-    {"telemetry_period_ms",        "tel_ms",  20000,    10000,    60000,     true},
+    {"telemetry_period_ms",        "tel_ms",  15000,    10000,    60000,     true},
     {"bms_timeout_ms",             "bms_to",  5000,     2000,     8000,      true},
     {"cloud_timeout_ms",           "cloud_to", 30000,   10000,    120000,    true},
     {"sensor_fail_count",          "fail_n",  3,        1,        10,        true},
