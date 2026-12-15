@@ -4,7 +4,8 @@
 // (Modbus: one read or write per pass), the DHT, the watchdog, ThingsBoard,
 // and the control cycle (machines, protections and resolver,
 // docs/estados.md), whose outputs are written to the inverter and the fans.
-// A summary of the state is printed to serial every 10 s.
+// The display shows the state in rotating pages, and a summary is printed to
+// serial every 10 s.
 //
 // Built with -D INVERTER_READ_ONLY (environment esp32_readonly), nothing is
 // written to the inverter: the outputs are only computed and shown.
@@ -18,6 +19,7 @@
 #include "app/control.h"
 #include "app/event_log.h"
 #include "app/events.h"
+#include "app/display_pages.h"
 #include "app/inverter_writes.h"
 #include "app/modbus_agenda.h"
 #include "app/params_store.h"
@@ -52,6 +54,7 @@ constexpr uint32_t WATCHDOG_TIMEOUT_S = 10;
 constexpr uint32_t CONTROL_PERIOD_MS = 1000;
 constexpr uint32_t DHT_PERIOD_MS = 3000;
 constexpr uint32_t REPORT_PERIOD_MS = 10000;
+constexpr uint32_t DISPLAY_PERIOD_MS = 1000;  // the page is built again
 constexpr uint8_t VERSION_ATTEMPTS = 3;  // inverter version read, then given up
 
 SystemState state;
@@ -65,6 +68,10 @@ bool have_snapshot = false;
 // CAN reconfigurations: one event per silence, not one every 10 s.
 uint32_t can_frames_seen = 0;
 bool can_silence_logged = false;
+uint32_t last_display_ms = 0;
+bool display_built = false;
+DisplayRotation display_rotation;
+DisplayPage display_page;
 
 // Loop watchdog: the Arduino core feeds it between passes of loop().
 // esp_task_wdt_init() with (timeout, panic) is the Arduino core 2 API, the
@@ -259,7 +266,17 @@ void loop() {
     // 5. Network
     net_loop(millis());
 
-    // 6. Display: stage 7.
+    // 6. Display: the page once per second; at most one line drawn per pass.
+    if (!display_built || millis() - last_display_ms >= DISPLAY_PERIOD_MS) {
+        last_display_ms = millis();
+        DisplayNet dnet;
+        dnet.wifi_up = WiFi.status() == WL_CONNECTED;
+        dnet.rssi_dbm = dnet.wifi_up ? WiFi.RSSI() : 0;
+        const PageId page = display_select(display_rotation, state, last_display_ms);
+        display_build(page, state, dnet, last_display_ms, display_page);
+        display_built = true;
+    }
+    display_draw_step(display_page);
 
     const uint32_t now = millis();
     if (now - last_report_ms >= REPORT_PERIOD_MS) {
