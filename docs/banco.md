@@ -483,3 +483,4 @@ Con el firmware final y el cargador definitivo funcionando:
 - **F11, isla:** cortar la red con el sistema andando y volverla; tiempos de conmutación, y qué pasa con la tensión si el cargador no baja la potencia a tiempo.
 - **Relé de los ventiladores:** alejarlo de la placa, o separar su alimentación, si vuelven los reinicios al conmutar.
 - **Detector de gas** respondiendo, y los puntos de gas de la parte 2.
+- **API de EveMove:** el 15/12 dio la alarma *EveMove API Write Fail*. Con el cargador nuevo (OCPP y perfiles de carga andando), verificar que R4 escriba `maxPowerKw` sin errores y que el cargador lo respete, también en el caso de la F8 (35 kW con la placa caída).
