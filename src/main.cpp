@@ -1,11 +1,13 @@
 // 2ndLife firmware — see docs/firmware.md.
 //
-// Stage 4: control in dry run. The loop of section 2 with the BMS (CAN), the
-// inverter and the gas detector (Modbus agenda, reads only), the DHT, the
-// watchdog, ThingsBoard, and the control cycle (machines, protections and
-// resolver, docs/estados.md). The resolver's outputs are computed and shown,
-// but nothing is written to the inverter yet (stage 5); only the fans follow
-// them. A summary of the state is printed to serial every 10 s.
+// The loop of section 2: the BMS (CAN), the inverter and the gas detector
+// (Modbus: one read or write per pass), the DHT, the watchdog, ThingsBoard,
+// and the control cycle (machines, protections and resolver,
+// docs/estados.md), whose outputs are written to the inverter and the fans.
+// A summary of the state is printed to serial every 10 s.
+//
+// Built with -D INVERTER_READ_ONLY (environment esp32_readonly), nothing is
+// written to the inverter: the outputs are only computed and shown.
 
 #include <Arduino.h>
 #include <SPI.h>
@@ -13,6 +15,7 @@
 #include <esp_task_wdt.h>
 
 #include "app/control.h"
+#include "app/inverter_writes.h"
 #include "app/modbus_agenda.h"
 #include "app/params_store.h"
 #include "app/readings.h"
@@ -23,6 +26,12 @@
 #include "drivers/modbus_io.h"
 #include "net/mqtt_client.h"
 #include "pins.h"
+
+#ifdef INVERTER_READ_ONLY
+constexpr bool INVERTER_WRITES = false;
+#else
+constexpr bool INVERTER_WRITES = true;
+#endif
 
 // Set by scripts/version.py from git (tag or commit).
 #ifndef FW_VERSION
@@ -44,6 +53,7 @@ constexpr uint8_t VERSION_ATTEMPTS = 3;  // inverter version read, then given up
 
 SystemState state;
 ModbusAgenda agenda;
+WriteTable writes;
 uint32_t last_control_ms = 0;
 uint32_t last_dht_ms = 0;
 uint32_t last_report_ms = 0;
@@ -96,6 +106,8 @@ void report(uint32_t now) {
                   (unsigned long)inv.health.fail_total, age_s(inv.status_rx_ms, now),
                   inv.status.running, inv.status.fault, inv.status.alarm,
                   inv.status.standby, inv.status.off_grid, inv.grid_present);
+    Serial.printf("  inverter writes: ok %lu, failed %lu\n", (unsigned long)inv.writes_ok,
+                  (unsigned long)inv.writes_failed);
     Serial.printf("  inverter measurements: age %.1f s, AC %.2f kW, DC %.2f kW %.1f V "
                   "%.1f A, grid %.2f kW\n",
                   age_s(inv.ac_rx_ms, now), inv.ac.p_kw, inv.dc.p_kw, inv.dc.v, inv.dc.a,
@@ -120,8 +132,9 @@ void report(uint32_t now) {
                   "soc min island %d, bms invalid %d, dht down %d, gas sensor down %d\n",
                   p.temp_high, p.temp_critical, p.gas, p.soc_min, p.soc_min_offgrid,
                   p.bms_invalid, p.dht_down, p.gas_sensor_down);
-    Serial.printf("  outputs (dry run): inverter %s, 353 = %.1f kW, 764 charge %.1f A, "
+    Serial.printf("  outputs%s: inverter %s, 353 = %.1f kW, 764 charge %.1f A, "
                   "763 discharge %.1f A, 6000s %s, fans %s\n",
+                  INVERTER_WRITES ? "" : " (read-only build, not written)",
                   o.inverter_on ? "ON (650)" : "OFF (651)", o.grid_setpoint_kw, o.max_charge_a,
                   o.max_discharge_a, o.bms_passthrough_valid ? "BMS values" : "currents 0",
                   o.fans_on ? "ON" : "OFF");
@@ -136,24 +149,27 @@ void report(uint32_t now) {
 }  // namespace
 
 void setup() {
+    // Fans off from the start; the first control cycle (first pass of the loop)
+    // turns them on if needed. Relay and fans share the supply of the board:
+    // switching them on while WiFi starts can reset the board (bench, 9 Dec).
+    pinMode(pins::FAN_RELAY, OUTPUT);
+    digitalWrite(pins::FAN_RELAY, LOW);
+
     Serial.begin(115200);
     delay(200);
-    Serial.printf("\n[boot] 2ndLife firmware %s\n", FW_VERSION);
+    Serial.printf("\n[boot] 2ndLife firmware %s%s\n", FW_VERSION,
+                  INVERTER_WRITES ? "" : " (read-only: no writes to the inverter)");
 
     const size_t loaded = params_load(state.params);
     Serial.printf("[params] %u values loaded from flash, the rest are defaults\n",
                   (unsigned)loaded);
-
-    // Fans on until the first control cycle decides: with no decision made
-    // yet, cooling is the safe side (estados.md, resolver).
-    pinMode(pins::FAN_RELAY, OUTPUT);
-    digitalWrite(pins::FAN_RELAY, HIGH);
 
     SPI.begin(pins::SPI_SCK, pins::SPI_MISO, pins::SPI_MOSI);
     display_init();
     const bool can_ok = can_init(millis());
     Serial.printf("[can] MCP2515 %s\n", can_ok ? "ready" : "NOT ANSWERING");
     modbus_init();
+    inverter_writes_init(writes);
     dht_init();
     net_init(state, FW_VERSION);
 
@@ -167,11 +183,12 @@ void loop() {
     // 1. CAN: drain the controller, without waiting.
     can_poll(start, state.bms);
 
-    // 2. Control, once per second. Only the fans are applied; the inverter
-    // outputs are written from stage 5.
+    // 2. Control, once per second: fans now, inverter writes through the
+    // Modbus pass.
     if (start - last_control_ms >= CONTROL_PERIOD_MS) {
         last_control_ms = start;
         control_tick(state, start);
+        inverter_writes_update(writes, state);
         digitalWrite(pins::FAN_RELAY, state.control.outputs.fans_on ? HIGH : LOW);
     }
 
@@ -185,7 +202,7 @@ void loop() {
         agenda_request(agenda, ModbusTask::InvVersion);
     }
     if (!net_connect_due(start)) {
-        run_modbus_task(agenda_next(agenda), state, millis());
+        run_modbus_pass(state, agenda, writes, INVERTER_WRITES, millis());
     }
 
     // 4. DHT
@@ -197,7 +214,7 @@ void loop() {
     // 5. Network
     net_loop(millis());
 
-    // 6. Display: stage 6.
+    // 6. Display: stage 7.
 
     const uint32_t now = millis();
     if (now - last_report_ms >= REPORT_PERIOD_MS) {

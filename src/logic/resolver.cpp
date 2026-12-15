@@ -13,13 +13,13 @@ ControlOutputs resolve(const ControlInputs& in, const ControlConfig& cfg, CloudM
     // Inverter on/off
     out.inverter_on = !p.shutdown();
 
-    // Grid setpoint (353): limit_power is what may be taken from the grid.
+    // Grid setpoint (353): grid_import_kw is what may be taken from the grid.
     if (grid == GridState::Island) {
         out.grid_setpoint_kw = 0;
     } else if (cloud != CloudMode::Connected) {
-        out.grid_setpoint_kw = -cfg.safe_limit_power_kw;
+        out.grid_setpoint_kw = -cfg.safe_ongrid_kw;
     } else {
-        out.grid_setpoint_kw = -cfg.limit_power_kw;
+        out.grid_setpoint_kw = -cfg.grid_import_kw;
     }
 
     // Charge current (764)
@@ -34,7 +34,7 @@ ControlOutputs resolve(const ControlInputs& in, const ControlConfig& cfg, CloudM
             // Local limit in island, even if the charger does not slow down
             // in time or there is no internet (arquitectura.md, 4.2).
             const float offgrid_a = in.bms_voltage_v > 0
-                                        ? cfg.safe_limit_power_offgrid_kw * 1000 / in.bms_voltage_v
+                                        ? cfg.safe_offgrid_kw * 1000 / in.bms_voltage_v
                                         : 0;
             out.max_discharge_a = min2(out.max_discharge_a, offgrid_a);
         }

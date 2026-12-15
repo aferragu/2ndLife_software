@@ -85,7 +85,7 @@ void thermal_update(ThermalMachine& m, const ControlTemperature& t, const Contro
 // --- E ----------------------------------------------------------------------------
 
 BatteryState battery_state(const ControlInputs& in, const ControlConfig& cfg) {
-    if (!in.bms_valid || in.bms_sleep) return BatteryState::Offline;
+    if (!in.bms_valid) return BatteryState::Offline;
     if (in.bms_current_a > cfg.bat_idle_current_a) return BatteryState::Charging;
     if (in.bms_current_a < -cfg.bat_idle_current_a) return BatteryState::Discharging;
     return BatteryState::Standby;

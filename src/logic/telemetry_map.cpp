@@ -74,3 +74,10 @@ size_t telemetry_env(float temp_c, float humidity_pct, TelemetryItem* out) {
     t.add("env_hum_pct", humidity_pct);
     return t.n;
 }
+
+size_t telemetry_control(const ControlOutputs& o, TelemetryItem* out) {
+    Builder t{out};
+    t.add("inv_charge_limit_a", o.max_charge_a);
+    t.add("inv_discharge_limit_a", o.max_discharge_a);
+    return t.n;
+}

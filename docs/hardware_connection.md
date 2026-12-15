@@ -83,14 +83,20 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
 | MAX485 | ESP32 / equipo |
 | --- | --- |
 | DI | GPIO 17 (TX2) |
-| RO | GPIO 16 (RX2) |
-| DE y RE, puenteados | GPIO 4 |
+| RO | GPIO 16 (RX2), **a través de un divisor de tensión** |
+| DE y RE, puenteados | GPIO 4, directo |
 | A, B | Borne RTU A y B del inversor ("Communicate with EMS") |
+| VCC | 5 V |
 | GND | GND del ESP32 |
 
 - **115200 bps, 8N1.** Dirección Modbus 1, que se fija con el DIP **ADDR** del inversor (0001).
+- **RO va al ESP32 con un divisor de tensión.** El MAX485 se alimenta a 5 V y su salida RO va de 0 a 5 V, pero las entradas del ESP32 no toleran más de 3,3 V. Un divisor de dos resistencias lo resuelve, por ejemplo 1 kΩ en serie y 2 kΩ a GND, con el GPIO en el punto medio (unos 3,3 V). DI, DE y RE van directo: los 3,3 V del ESP32 alcanzan para que el MAX485 los lea como alto. El divisor va **solo** en RO; puesto en DE/RE, el driver queda habilitado a medias y el inversor no responde.
 - **DE y RE tienen que ir juntos al GPIO.** Con RE a GND el MAX485 queda escuchando mientras transmite: en el banco esto daba lecturas que fallaban o llegaban tarde, aunque las escrituras parecían andar. Se resolvió puenteando RE con DE.
-- **Terminación:** un bus RS485 lleva una resistencia de 120 Ω en cada extremo del cable, para que la señal no rebote. Del lado del inversor está integrada y se conecta con la llave DIP **R-EMS RTU** de su bornera de señales: en ON queda conectada. *A verificar* que esté en ON. Del lado del ESP32, muchos módulos MAX485 ya traen la suya soldada.
+- **Terminación: la llave DIP R-EMS RTU del inversor.** Conecta una resistencia de 120 Ω integrada en el inversor entre A y B. Con el EMS original va en OFF (confirmado); con nuestro módulo, a determinar: ver banco.md, "RS485: problemas abiertos" (8 de diciembre), que tiene el estado actual y la hipótesis de la polarización.
+  - **Con el EMS original, confirmado en el banco (4 de diciembre):** con la llave en ON el inversor dejó de responderle a todos; con OFF volvió a andar. El EMS ya trae su propia terminación o polarización, y la resistencia del inversor sumada a esa deja la línea sin un estado de reposo válido.
+  - **Con el ESP32 (*a verificar* con `hil_inverter`):** también OFF. El cable es de pocos metros, y a 115200 bps un bit dura unos 8,7 µs: los rebotes en un tramo así se apagan en decenas de nanosegundos, mucho antes de que el receptor lea el bit. La terminación importa en tramos de decenas de metros o más. Además, muchos módulos MAX485 traen 120 Ω soldados (marcados "121"): con eso hay una sola terminación, que alcanza.
+  - **Si algún día hace falta terminar** (cable largo): exactamente dos resistencias, una en cada extremo del cable, y polarización en un solo punto. Que el cable no sea de 120 Ω (un UTP tiene unos 100 Ω) no es un problema a estas distancias.
+  - **Para verificar cuántas terminaciones hay:** con todo apagado, medir la resistencia entre A y B. ~120 Ω es una; ~60 Ω, dos; 40 Ω o menos, sobra alguna.
 - En una captura con el sniffer, el inversor respondió en unos 60 ms por transacción.
 
 ### 4.2 RS485 de la alarma de gas
@@ -98,9 +104,10 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
 | MAX485 | ESP32 / equipo |
 | --- | --- |
 | DI | GPIO 27 (TX1) |
-| RO | GPIO 26 (RX1) |
-| DE y RE, puenteados | GPIO 25 |
+| RO | GPIO 26 (RX1), **a través de un divisor de tensión** |
+| DE y RE, puenteados | GPIO 25, directo |
 | A, B | A y B de la alarma de gas |
+| VCC | 5 V |
 | GND | GND del ESP32 |
 
 - **9600 bps, 8N1.** Dirección Modbus 1. Va en un bus aparte porque la velocidad no coincide con la del inversor.
@@ -154,7 +161,7 @@ Necesita un pull-up de 10 kΩ entre DATA y VCC; los módulos de tres pines ya lo
 | VCC | Fuente externa |
 | GND | Común con el ESP32, salvo que el módulo esté optoacoplado con alimentación separada |
 
-Un solo relé maneja los cuatro ventiladores. `HIGH` enciende. Al arrancar, el GPIO 14 puede dar un pulso corto: los ventiladores pueden arrancar un instante, lo que es aceptable.
+Un solo relé maneja los cuatro ventiladores. `HIGH` enciende. Al arrancar, el GPIO 14 puede dar un pulso corto: los ventiladores pueden arrancar un instante, lo que es aceptable. Después el firmware los deja apagados hasta el primer ciclo de control, en la primera vuelta del lazo: el relé y los ventiladores comparten la fuente con la placa, y encenderlos mientras arranca el WiFi puede provocar reinicios por baja tensión (banco, 9 de diciembre).
 
 El relé de las placas calefactoras no se conecta por ahora (ver GPIO 12 en la sección 3).
 
@@ -162,4 +169,4 @@ El relé de las placas calefactoras no se conecta por ahora (ver GPIO 12 en la s
 
 - [ ] GPIO 21 y 32 libres en la placa de expansión; pantalla funcionando con DC en 21 y RST en 32.
 - [ ] El GPIO 15 (CS del CAN) no afecta el arranque.
-- [ ] Llave R-EMS RTU del inversor en ON.
+- [ ] Llave R-EMS RTU del inversor: OFF con el EMS original; con nuestro módulo, a determinar (banco.md, "RS485: problemas abiertos").

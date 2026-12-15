@@ -23,22 +23,22 @@ struct InverterAc {       // registers 100-125
     float v_a = 0, v_b = 0, v_c = 0;
     float i_a = 0, i_b = 0, i_c = 0;
     float p_a_kw = 0, p_b_kw = 0, p_c_kw = 0;
-    float p_kw = 0;          // total active power
+    float p_kw = 0;          // total active power; positive = delivering (battery discharging)
     float q_kvar = 0;        // total reactive power
     float pf = 0;            // total power factor
 };
 
 struct InverterDc {       // registers 141-143
-    float p_kw = 0;
+    float p_kw = 0;   // positive = battery discharging (inverter convention)
     float v = 0;
-    float a = 0;
+    float a = 0;      // same sign as p_kw
 };
 
 struct GridMeasurements { // registers 170-179 and 192
     float freq_hz = 0;
     float v_a = 0, v_b = 0, v_c = 0;
     float i_a = 0, i_b = 0, i_c = 0;
-    float p_kw = 0;
+    float p_kw = 0;   // positive = importing from the grid (register 192 negated)
 };
 
 struct InverterVersion {  // registers 0-21
