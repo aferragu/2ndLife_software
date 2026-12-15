@@ -170,6 +170,11 @@ Necesita un pull-up de 10 kΩ entre DATA y VCC; los módulos de tres pines ya lo
 
 Un solo relé maneja los cuatro ventiladores. `HIGH` enciende. Al arrancar, el GPIO 14 puede dar un pulso corto: los ventiladores pueden arrancar un instante, lo que es aceptable. Después el firmware los deja apagados hasta el primer ciclo de control, en la primera vuelta del lazo: el relé y los ventiladores comparten la fuente con la placa, y encenderlos mientras arranca el WiFi puede provocar reinicios por baja tensión (banco, 9 de diciembre).
 
+**Pendiente: relé normal cerrado.** El control térmico no depende de la comunicación con el inversor: usa el DHT y las celdas del BMS (CAN), y maneja este relé. Si falla el Modbus, los ventiladores siguen andando, y el inversor se apaga solo a los 30 s (timeout de EMS, 339 = 1): queda solo el bypass a la red, sin electrónica de potencia que caliente. Lo que no está cubierto es la **falla total de la placa**: con el relé normal abierto, los ventiladores quedan apagados. Con un relé (o contacto) **normal cerrado**, los ventiladores andan siempre que la placa no los apague. Implica:
+- Invertir la lógica en el firmware: `HIGH` apaga.
+- En operación normal (ventiladores apagados) la bobina queda energizada todo el tiempo: consumo y calor del relé.
+- Al arrancar, los ventiladores andan hasta el primer ciclo de control. Como comparten la fuente con la placa, vuelve el riesgo de reinicio por baja tensión con el arranque del WiFi: conviene alimentar los ventiladores aparte, o con más margen.
+
 El relé de las placas calefactoras no se conecta por ahora (ver GPIO 12 en la sección 3).
 
 ## 5. Verificaciones en el banco
