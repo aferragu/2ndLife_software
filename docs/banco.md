@@ -46,7 +46,7 @@ Primero lo que no necesita otros equipos, después lo que sí:
 
 **Qué mirar:**
 
-- [ ] La pantalla enciende y muestra "2ndLife" al principio: los pines DC (21), RST (32) y CS (5) están bien.
+- [ ] La pantalla enciende y muestra "2ndLife" al principio: los pines SCK (32), SDA (13), DC (21) y CS (5) están bien.
 - [ ] Cada barra es del color que dice su nombre. Si el rojo y el azul están cambiados, la variante del panel no es `INITR_BLACKTAB`.
 - [ ] El marco blanco se ve completo en los cuatro bordes. Si falta un borde o aparece una franja con basura, también es la variante.
 
@@ -482,5 +482,6 @@ Con el firmware final y el cargador definitivo funcionando:
 - **F10:** apagar y prender el inversor con el ESP32 andando, para ver que la configuración persiste.
 - **F11, isla:** cortar la red con el sistema andando y volverla; tiempos de conmutación, y qué pasa con la tensión si el cargador no baja la potencia a tiempo.
 - **Relé de los ventiladores:** alejarlo de la placa, o separar su alimentación, si vuelven los reinicios al conmutar.
+- **Temperatura con el inversor sin control:** con un auto cargando a la mayor potencia posible, desconectar el cable Modbus del módulo del inversor (el ESP32 sigue andando). Ver que `inv_comm_ok` pase a `false` y que `evse_limit_kw` baje al valor seguro, `safe_ongrid_kw` (R3), y seguir la temperatura del gabinete por la telemetría durante 30 a 60 min, comparada con la operación normal. Para el peor caso (placa caída: solo los ventiladores del inversor), con los ventiladores del gabinete apagados, subiendo `cool_on_c`; volver los umbrales al terminar. Si no sube de forma relevante, el relé normal cerrado de los ventiladores (hardware_connection.md, 4.6) no hace falta.
 - **Detector de gas** respondiendo, y los puntos de gas de la parte 2.
-- **API de EveMove:** el 15/12 dio la alarma *EveMove API Write Fail*. Con el cargador nuevo (OCPP y perfiles de carga andando), verificar que R4 escriba `maxPowerKw` sin errores y que el cargador lo respete, también en el caso de la F8 (35 kW con la placa caída).
+- **API de EveMove:** el 15/12 dio la alarma *EveMove API Write Fail*. Con el cargador nuevo (OCPP y perfiles de carga andando) y la API de EveMove levantada de nuevo, actualizar `evemove_api_url`, `evemove_charge_box_id` y `evemove_charge_box_token` (atributos de servidor del dispositivo) si cambiaron o vencieron, y verificar que R4 escriba `maxPowerKw` sin errores y que el cargador lo respete, también en el caso de la F8 (35 kW con la placa caída).

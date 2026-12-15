@@ -202,8 +202,9 @@ ThingsBoard lo recalcula cada vez que cambia alguna de sus entradas, sin que nad
 
 | Condición | `evse_limit_kw` | Por qué |
 | --- | --- | --- |
-| `inv_shutdown = true` | 0 | El ESP32 apagó el inversor por una protección (gas, temperatura crítica o SOC bajo en isla). El cargador no tiene bypass y se queda sin alimentación; el límite en 0 lo hace explícito. Gas y temperatura crítica quedan con latch hasta el rearme manual (`reset_protection`) y disparan su alarma (R7) |
-| `evse_mode` distinto de `NORMAL` | `safe_offgrid_kw` si el último `off_grid` fue `true`; si no, `safe_ongrid_kw` | El ESP32 está perdido (R1) o todavía no se vio nunca. ThingsBoard no sabe cuánto puede dar la batería, así que pide el valor seguro, el mismo que aplica el ESP32 de su lado |
+| `inv_shutdown = true` | 0 | El ESP32 apagó el inversor por una protección (gas, temperatura crítica o SOC bajo en isla). Con el inversor apagado, la red sigue llegando al cargador por el bypass interno del inversor; el límite en 0 hace que el cargador también se detenga. Gas y temperatura crítica quedan con latch hasta el rearme manual (`reset_protection`) y disparan su alarma (R7) |
+| `evse_mode` distinto de `NORMAL` | `safe_offgrid_kw` si el último `off_grid` fue `true`; si no, `safe_ongrid_kw` | El ESP32 está perdido (R1) o todavía no se vio nunca. ThingsBoard no sabe cuánto puede dar la batería, así que pide el valor seguro, el mismo que aplica el ESP32 de su lado (que puede seguir andando sin internet) |
+| `inv_comm_ok = false` | `safe_ongrid_kw`; 0 si el último `off_grid` fue `true` | El ESP32 anda pero no le habla al inversor. A los 10 s (timeout de BMS, 324) el inversor deja de usar la batería y a los 30 s se apaga (339 = 1): el último límite de descarga publicado ya no vale. Con red, el valor seguro por las dudas; en isla no queda de dónde tomar |
 | `off_grid = true` | mín(`safe_offgrid_kw`, batería) | En isla toda la potencia sale de la batería |
 | `prot_temp_high = true` | `grid_import_kw` | Temperatura alta: el cargador toma solo lo que da la red y la batería deja de aportar, lo que reduce su calentamiento |
 | Operación normal | mín(`evse_max_kw`, `grid_import_kw` + batería) | La batería apoya a la red: el cargador puede tomar lo que da la red más lo que la batería puede entregar |
@@ -233,6 +234,7 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95
 | Isla, descarga recortada a 25 kW / 350 V | 71,4 A | 23,7 kW | 23 |
 | Isla sin batería | 0 A | 0 | 0 |
 | ESP32 perdido, con red | — | — | 35 |
+| Inversor sin comunicación, con red | — | — | 35 |
 | ESP32 perdido, último estado isla | — | — | 25 |
 
 **Entradas** (10, el máximo por campo calculado en la configuración por defecto de ThingsBoard). Cada una tiene un valor por defecto para cuando todavía no existe, elegido para que, sin datos del ESP32, el resultado sea el valor seguro:

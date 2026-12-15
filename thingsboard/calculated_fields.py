@@ -70,6 +70,9 @@ return {"charge_current_a": target};
 #   inverter shut down by a protection     -> 0
 #   ESP32 lost or never seen (SAFE)        -> safe_offgrid_kw if the last
 #                                             state was island, else safe_ongrid_kw
+#   ESP32 alive, inverter not answering    -> safe_ongrid_kw; 0 in island: the
+#                                             inverter drops the battery after
+#                                             its BMS timeout (324, 10 s)
 #   island                                 -> min(safe_offgrid_kw, battery)
 #   high temperature                       -> grid_import_kw (battery rests)
 #   normal                                 -> min(evse_max_kw, grid_import_kw + battery)
@@ -87,6 +90,8 @@ if (inv_shutdown == true) {
     limit = 0;
 } else if (evse_mode != "NORMAL") {
     limit = off_grid == true ? safe_offgrid_kw : safe_ongrid_kw;
+} else if (inv_comm_ok == false) {
+    limit = off_grid == true ? 0 : safe_ongrid_kw;
 } else {
     var battery_kw = inv_discharge_limit_a * bms_voltage_v / 1000 * %s;
     if (battery_kw < 0) {
@@ -158,6 +163,7 @@ FIELDS = [
         "arguments": {
             "evse_mode": ("ATTRIBUTE", SERVER, "SAFE"),
             "inv_shutdown": ("ATTRIBUTE", CLIENT, "false"),
+            "inv_comm_ok": ("ATTRIBUTE", CLIENT, "true"),
             "off_grid": ("ATTRIBUTE", CLIENT, "false"),
             "prot_temp_high": ("ATTRIBUTE", CLIENT, "false"),
             "grid_import_kw": ("ATTRIBUTE", SHARED, "35"),
@@ -187,9 +193,13 @@ FIELDS = [
             ({"evse_mode": "SAFE"}, 35.0),
             ({"evse_mode": "SAFE", "off_grid": True}, 25.0),
             ({"evse_mode": "SAFE", "inv_shutdown": True}, 0.0),
+            # inverter not answering: the safe value, whatever the last battery limit
+            ({"inv_comm_ok": False}, 35.0),
+            ({"inv_comm_ok": False, "off_grid": True}, 0.0),
+            ({"inv_comm_ok": False, "inv_shutdown": True}, 0.0),
         ],
         "test_defaults": {
-            "evse_mode": "NORMAL", "inv_shutdown": False, "off_grid": False,
+            "evse_mode": "NORMAL", "inv_shutdown": False, "inv_comm_ok": True, "off_grid": False,
             "prot_temp_high": False, "grid_import_kw": 40.0, "safe_ongrid_kw": 35.0,
             "safe_offgrid_kw": 25.0, "inv_discharge_limit_a": 90.0, "bms_voltage_v": 350.0,
             "evse_max_kw": 60.0,
