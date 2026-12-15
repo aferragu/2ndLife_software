@@ -17,7 +17,7 @@ constexpr uint8_t GAS_TX = 27;
 constexpr uint8_t GAS_RX = 26;
 constexpr uint8_t GAS_DE_RE = 25;
 
-// Shared SPI bus (VSPI default pins): MCP2515 and display
+// SPI bus of the MCP2515 (VSPI default pins)
 constexpr uint8_t SPI_SCK = 18;
 constexpr uint8_t SPI_MISO = 19;
 constexpr uint8_t SPI_MOSI = 23;
@@ -26,10 +26,13 @@ constexpr uint8_t SPI_MOSI = 23;
 constexpr uint8_t CAN_CS = 15;   // strapping pin, see hardware_connection.md
 constexpr uint8_t CAN_INT = 22;  // wired, not used: the driver polls
 
-// ST7735 display
+// ST7735 display, on its own SPI bus (HSPI) so that it shares no wiring with
+// the MCP2515. RESET is tied to 3.3 V: the library resets the panel by
+// command (SWRESET) at every init.
+constexpr uint8_t TFT_SCK = 32;
+constexpr uint8_t TFT_MOSI = 13;
 constexpr uint8_t TFT_CS = 5;
 constexpr uint8_t TFT_DC = 21;   // was 2, shared with the LED
-constexpr uint8_t TFT_RST = 32;  // was 4, shared with the inverter DE/RE
 
 // Others
 constexpr uint8_t DHT = 33;
