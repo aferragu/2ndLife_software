@@ -458,4 +458,28 @@ Verifica los timeouts del inversor (331 = 30 s y 339 = 1, apagado):
 
 | Fecha | Paso | Resultado | Notas |
 | --- | --- | --- | --- |
-| | | | |
+| 9 y 15/12 | F1 | Bien | Sin escrituras; se pasó enseguida a `esp32` |
+| 9 y 15/12 | F2 | Bien | 33 escrituras en los primeros 10 s, ninguna rechazada, `run 1`. Con el reset de la placa vuelve a arrancar bien |
+| 9 y 15/12 | F3 | Bien | Carga con corriente positiva en el BMS: ~23 A reales con 764 = 25. Al bajar `grid_import_kw` a varios valores, la carga se limita a lo que corresponde. `charge_current_a` no se cambió |
+| 15/12 | F4 | Bien, con el vehículo | Sigue la consigna de `grid_import_kw` y completa con la batería, o la carga, según lo que pide el cargador. Tarda unos 30 s en estabilizar el reparto red–batería después de cambiar la consigna (esperable) |
+| | F5 | No se repitió | Probada en etapa 4 (E4). Los valores finales, en la prueba de campo |
+| 15/12 | F6 | En parte | El ventilador prende y apaga con los umbrales. Temperatura crítica sin probar: hacía frío y no se llegó al valor |
+| | F7 | Sin probar | Probada en etapa 4 sin escrituras. Queda para el campo |
+| 15/12 | F8 | En parte | El reset vuelve a arrancar limpio y el inversor no se apaga. Una vez, al conmutar el relé de los ventiladores, la placa se reinició (brownout o interferencia del relé) y se recuperó sola. Con el ESP32 desenchufado, a los 30 s el inversor deja de usar la batería, pero el consumo sigue llegando entero desde la red: a investigar (pendientes para el campo) |
+| | F9 | Sin probar | |
+| | F10 | Sin probar | Apagar el inversor desde su seccionador no es fácil en el sitio |
+| | F11 | En parte | En isla, 353 en 0 y descarga limitada a 72,9 A. El corte de red con el sistema andando queda para el campo: el seccionador está lejos |
+
+## Pendientes para la prueba de campo
+
+Con el firmware final y el cargador definitivo funcionando:
+
+- **F5, modo seguro**, con los valores finales de `safe_ongrid_kw` y `safe_offgrid_kw` (revisar el valor guardado en la placa, que en el banco había quedado en 30).
+- **F6, temperatura crítica:** apagado real, latch y rearme por RPC.
+- **F7, pérdida del BMS** con la batería cargando: la carga tiene que cortarse.
+- **F8, ESP32 desenchufado:** a los 30 s el inversor deja la batería pero el consumo sigue pasando desde la red. Ver si es el comportamiento de "power off" (339 = 1) con el cargador conectado del lado de la carga, y si en ese caso el límite de potencia queda solo del lado del cargador (modo seguro de EveMove al quedar el dispositivo inactivo en ThingsBoard).
+- **F9, inversor caído:** desconectar el RS485 con todo andando.
+- **F10:** apagar y prender el inversor con el ESP32 andando, para ver que la configuración persiste.
+- **F11, isla:** cortar la red con el sistema andando y volverla; tiempos de conmutación, y qué pasa con la tensión si el cargador no baja la potencia a tiempo.
+- **Relé de los ventiladores:** alejarlo de la placa, o separar su alimentación, si vuelven los reinicios al conmutar.
+- **Detector de gas** respondiendo, y los puntos de gas de la parte 2.
