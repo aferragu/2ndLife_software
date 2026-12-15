@@ -46,7 +46,7 @@ Primero lo que no necesita otros equipos, después lo que sí:
 
 **Qué mirar:**
 
-- [ ] La pantalla enciende y muestra "2ndLife" al principio: los pines DC (21), RST (32) y CS (5) están bien.
+- [ ] La pantalla enciende y muestra "2ndLife" al principio: los pines SCK (32), SDA (13), DC (21) y CS (5) están bien.
 - [ ] Cada barra es del color que dice su nombre. Si el rojo y el azul están cambiados, la variante del panel no es `INITR_BLACKTAB`.
 - [ ] El marco blanco se ve completo en los cuatro bordes. Si falta un borde o aparece una franja con basura, también es la variante.
 

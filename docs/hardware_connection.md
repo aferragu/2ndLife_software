@@ -11,9 +11,9 @@ flowchart LR
     ESP[ESP32]
     ESP -- "UART2 + MAX485<br>115200 bps" --> INV[Inversor SP60<br>borne RTU A-B, EMS]
     ESP -- "UART1 + MAX485<br>9600 bps" --> GAS[Alarma de gas]
-    ESP -- "SPI" --> MCP[MCP2515 + TJA1050]
+    ESP -- "SPI (VSPI)" --> MCP[MCP2515 + TJA1050]
     MCP -- "CAN 500 kbps" --> BMS[BMS<br>protocolo Pylontech HV]
-    ESP -- "SPI" --> TFT[Pantalla ST7735 1,8 in]
+    ESP -- "SPI propio (HSPI)" --> TFT[Pantalla ST7735 1,8 in]
     DHT[DHT22] -- "1 hilo" --> ESP
     ESP -- "GPIO" --> REL[Relé ventiladores]
 ```
@@ -28,19 +28,19 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
                          ┌───────────────────────┐
                          │   ESP32-WROOM DevKit  │
                          │        (antena)       │
-                         │ EN                D23 ├── SPI MOSI: pantalla SDA, MCP2515 SI
+                         │ EN                D23 ├── SPI MOSI: MCP2515 SI
                          │ VP 36             D22 ├── MCP2515 INT
                          │ VN 39             TX0 │   (USB serie, no usar)
                          │ D34               RX0 │   (USB serie, no usar)
                          │ D35               D21 ├── Pantalla DC
-          Pantalla RST ──┤ D32               D19 ├── SPI MISO: MCP2515 SO
-            DHT22 DATA ──┤ D33               D18 ├── SPI SCK: pantalla SCL, MCP2515 SCK
+          Pantalla SCK ──┤ D32               D19 ├── SPI MISO: MCP2515 SO
+            DHT22 DATA ──┤ D33               D18 ├── SPI SCK: MCP2515 SCK
        RS485 gas DE+RE ──┤ D25                D5 ├── Pantalla CS
           RS485 gas RO ──┤ D26            TX2 17 ├── RS485 inversor DI
           RS485 gas DI ──┤ D27            RX2 16 ├── RS485 inversor RO
      Relé ventiladores ──┤ D14                D4 ├── RS485 inversor DE+RE
 (placas: sin conectar)   │ D12                D2 ├── LED de la placa
-                         │ D13               D15 ├── MCP2515 CS
+          Pantalla SDA ──┤ D13               D15 ├── MCP2515 CS
                    GND ──┤ GND               GND ├── GND
                    5 V ──┤ VIN               3V3 ├── 3,3 V
                          │         [USB]         │
@@ -57,22 +57,23 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
 | 4 | DE + RE | MAX485 del inversor | DE y RE **juntos** al mismo pin (sección 4.1) |
 | 5 | CS | Pantalla | |
 | 12 | — | | Antes relé de placas calefactoras. **Desconectado**: es pin de *strapping*; si queda en alto al arrancar, el ESP32 no bootea |
+| 13 | MOSI (HSPI) | Pantalla | Bus SPI propio de la pantalla |
 | 14 | Relé ventiladores | Módulo de relé | Activo en alto: `HIGH` enciende |
 | 15 | CS | MCP2515 | Pin de *strapping*; *a verificar* que el módulo no afecte el arranque |
 | 16 | RX2 ← RO | MAX485 del inversor | |
 | 17 | TX2 → DI | MAX485 del inversor | |
-| 18 | SPI SCK | Pantalla y MCP2515 | Compartido |
-| 19 | SPI MISO | MCP2515 | La pantalla no lo usa |
+| 18 | SPI SCK | MCP2515 | |
+| 19 | SPI MISO | MCP2515 | |
 | 21 | DC | Pantalla | Antes en GPIO 2, compartido con el LED. *A verificar* que esté libre en la placa de expansión |
 | 22 | INT | MCP2515 | Avisa que llegó una trama |
-| 23 | SPI MOSI | Pantalla y MCP2515 | Compartido |
+| 23 | SPI MOSI | MCP2515 | |
 | 25 | DE + RE | MAX485 del gas | DE y RE juntos |
 | 26 | RX1 ← RO | MAX485 del gas | |
 | 27 | TX1 → DI | MAX485 del gas | |
-| 32 | RST | Pantalla | Antes en GPIO 4, compartido con el DE+RE del inversor: cada transacción Modbus reseteaba la pantalla. *A verificar* que esté libre en la placa de expansión |
+| 32 | SCK (HSPI) | Pantalla | Bus SPI propio de la pantalla |
 | 33 | DATA | DHT22 | |
 
-**Libres:** 13, 34, 35, 36 (VP) y 39 (VN). Los cuatro últimos son solo entrada y no tienen pull-up interno.
+**Libres:** 34, 35, 36 (VP) y 39 (VN). Son solo entrada y no tienen pull-up interno.
 
 **No usar:** 1 y 3 (serie del USB, el monitor), 6 a 11 (flash interna).
 
@@ -128,20 +129,26 @@ El ESP32 es una placa ESP32-WROOM montada sobre una placa de expansión, que tra
 - **500 kbps**, tramas extendidas de 29 bits. El BMS tiene que estar configurado en protocolo **Pylontech HV**: soporta varios, y es el que está documentado.
 - El BMS responde con **dirección 0**: manda los IDs 0x4210 a 0x4280 tal cual, aunque el protocolo habla de direcciones 1 a 15. Con un solo pedido `0x4200` al arrancar sigue mandando sin pausa (verificado en el banco, `docs/banco.md`).
 - Alimentado desde la placa de expansión. Los niveles del SPI y la terminación del CAN ya están resueltos en el módulo.
-- Comparte SCK, MOSI y MISO con la pantalla; cada uno tiene su CS. Como los maneja el mismo lazo, nunca se usan a la vez.
+- Usa el bus SPI VSPI (18, 19 y 23) solo; la pantalla va en otro bus (sección 4.4).
 
 ### 4.4 Pantalla ST7735 de 1,8 in
 
+Va en su propio bus SPI (HSPI del ESP32), separado del de MCP2515 (VSPI): el cableado del CAN no se toca y no se comparte nada.
+
 | Pantalla | ESP32 |
 | --- | --- |
-| SCL / SCK | GPIO 18 |
-| SDA / MOSI | GPIO 23 |
+| SCK (SCL) | GPIO 32 |
+| SDA (MOSI) | GPIO 13 |
 | CS | GPIO 5 |
-| DC / A0 | GPIO 21 |
-| RST | GPIO 32 |
+| A0 (DC) | GPIO 21 |
+| RESET (RST) | 3,3 V |
 | VCC | 3,3 V |
-| LED / BL | 3,3 V |
+| LED (BL) | 3,3 V |
 | GND | GND |
+
+- **RESET a 3,3 V.** Es activo en bajo: en alto, el controlador no se resetea por hardware. Al encenderse se resetea solo, y el firmware le manda el comando de reset (SWRESET) cada vez que la inicializa, así que un reinicio del ESP32 la deja como nueva.
+- **LED a 3,3 V:** retroiluminación al máximo. El módulo trae su resistencia en serie.
+- **Variante del panel:** el firmware usa `INITR_BLACKTAB`. Si en `hil_display` los colores no coinciden con los nombres de las barras, o queda una franja de basura en un borde, se prueba `INITR_GREENTAB` o `INITR_REDTAB` (`drivers/display.cpp`). El color de la pestaña del film protector no lo garantiza en las pantallas genéricas.
 
 ### 4.5 DHT22
 
@@ -172,6 +179,6 @@ El relé de las placas calefactoras no se conecta por ahora (ver GPIO 12 en la s
 
 ## 5. Verificaciones en el banco
 
-- [ ] GPIO 21 y 32 libres en la placa de expansión; pantalla funcionando con DC en 21 y RST en 32.
+- [ ] GPIO 13, 21 y 32 libres en la placa de expansión; pantalla funcionando en su bus (SCK 32, SDA 13, DC 21, CS 5).
 - [ ] El GPIO 15 (CS del CAN) no afecta el arranque.
 - [ ] Llave R-EMS RTU del inversor: OFF con el EMS original; con nuestro módulo, a determinar (banco.md, "RS485: problemas abiertos").
