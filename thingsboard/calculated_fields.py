@@ -68,8 +68,11 @@ return {"charge_current_a": target};
 #
 # The first row that applies wins (docs/thingsboard.md, R3):
 #   inverter shut down by a protection     -> 0
-#   ESP32 lost or never seen (SAFE), or    -> safe_offgrid_kw if the last
-#   inverter not answering (inv_comm_ok)      state was island, else safe_ongrid_kw
+#   ESP32 lost or never seen (SAFE)        -> safe_offgrid_kw if the last
+#                                             state was island, else safe_ongrid_kw
+#   ESP32 alive, inverter not answering    -> safe_ongrid_kw; 0 in island: the
+#                                             inverter drops the battery after
+#                                             its BMS timeout (324, 10 s)
 #   island                                 -> min(safe_offgrid_kw, battery)
 #   high temperature                       -> grid_import_kw (battery rests)
 #   normal                                 -> min(evse_max_kw, grid_import_kw + battery)
@@ -85,8 +88,10 @@ R3_EFFICIENCY = 0.95  # DC -> AC, to be confirmed with Sebastian
 R3_SCRIPT = """var limit;
 if (inv_shutdown == true) {
     limit = 0;
-} else if (evse_mode != "NORMAL" || inv_comm_ok == false) {
+} else if (evse_mode != "NORMAL") {
     limit = off_grid == true ? safe_offgrid_kw : safe_ongrid_kw;
+} else if (inv_comm_ok == false) {
+    limit = off_grid == true ? 0 : safe_ongrid_kw;
 } else {
     var battery_kw = inv_discharge_limit_a * bms_voltage_v / 1000 * %s;
     if (battery_kw < 0) {
@@ -190,7 +195,7 @@ FIELDS = [
             ({"evse_mode": "SAFE", "inv_shutdown": True}, 0.0),
             # inverter not answering: the safe value, whatever the last battery limit
             ({"inv_comm_ok": False}, 35.0),
-            ({"inv_comm_ok": False, "off_grid": True}, 25.0),
+            ({"inv_comm_ok": False, "off_grid": True}, 0.0),
             ({"inv_comm_ok": False, "inv_shutdown": True}, 0.0),
         ],
         "test_defaults": {
