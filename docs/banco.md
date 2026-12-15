@@ -466,7 +466,7 @@ Verifica los timeouts del inversor (331 = 30 s y 339 = 1, apagado):
 | 15/12 | F6 | En parte | El ventilador prende y apaga con los umbrales. Temperatura crítica sin probar: hacía frío y no se llegó al valor |
 | | F7 | Sin probar | Probada en etapa 4 sin escrituras. Queda para el campo |
 | 15/12 | F8 | En parte | El reset vuelve a arrancar limpio y el inversor no se apaga. Una vez, al conmutar el relé de los ventiladores, la placa se reinició (brownout o interferencia del relé) y se recuperó sola. Con el ESP32 desenchufado, a los 30 s el inversor deja de usar la batería y el consumo sigue llegando entero desde la red, por el bypass interno del inversor (STS): es lo esperado, el cargador sigue andando con el límite seguro |
-| | F9 | Sin probar | |
+| | F9 | Sin probar | Queda para el campo |
 | | F10 | Sin probar | Apagar el inversor desde su seccionador no es fácil en el sitio |
 | | F11 | En parte | En isla, 353 en 0 y descarga limitada a 72,9 A. El corte de red con el sistema andando queda para el campo: el seccionador está lejos |
 
