@@ -257,9 +257,9 @@ Cada etapa es un PR que se puede probar por sí mismo.
 | **2. Lectura** | Lazo de la sección 2 con CAN, agenda de Modbus (solo lecturas), DHT, gas y watchdog; pines de la pantalla corregidos; medición de la duración de cada vuelta | En el banco, el estado se llena con datos frescos y válidos, y desconectar un periférico no hace que una vuelta supere 3 s |
 | **3. Red** | Telemetría con las keys nuevas, atributos de cliente por cambio, atributos compartidos validados, RPC | En ThingsBoard llegan las keys del contrato, dentro del presupuesto, y un valor fuera de rango se rechaza |
 | **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; el control calcula y muestra las salidas del inversor sin escribirlas; los ventiladores ya siguen al resolvedor | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
-| **5. Control activo** | Escrituras al inversor (tabla de escrituras, configuración), entorno `esp32_readonly` | Las verificaciones de equipo (lista abajo) están hechas |
-| **6. ThingsBoard** | Reglas R1–R7 y dashboards de thingsboard.md | Las reglas y alarmas responden a los atributos del ESP32, y los dashboards muestran el estado |
-| **7. Pantalla** | Contenido de la pantalla, cuando esté instalada | Muestra el estado sin afectar el lazo |
+| **5. Control activo** | Escrituras al inversor (tabla de escrituras, configuración), entorno `esp32_readonly`; reglas, alarmas y dashboards de ThingsBoard (thingsboard.md) | Las verificaciones de equipo (lista abajo) están hechas, y las reglas y alarmas responden a los atributos del ESP32 |
+| **6. OTA** | Actualización del firmware desde ThingsBoard (paquete OTA del perfil, descarga por MQTT, checksum, la otra partición y reinicio), con rollback si la versión nueva no llega a conectarse | Se actualiza un ESP32 en el sitio sin tocarlo, y una versión que no conecta vuelve sola a la anterior |
+| **Pantalla (en espera)** | Páginas de la pantalla en su propio bus SPI, en la rama `firmware/pantalla`. Con todo visible en ThingsBoard, queda como opcional: el firmware de campo no inicializa la pantalla | Muestra el estado sin afectar el lazo |
 
 **Verificaciones de equipo (etapa 5)**, tomadas de los puntos *a verificar* de los demás documentos:
 
