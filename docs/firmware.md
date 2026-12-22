@@ -275,6 +275,7 @@ Cada etapa es un PR que se puede probar por sí mismo.
 | **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; el control calcula y muestra las salidas del inversor sin escribirlas; los ventiladores ya siguen al resolvedor | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
 | **5. Control activo** | Escrituras al inversor (tabla de escrituras, configuración), entorno `esp32_readonly`; reglas, alarmas y dashboards de ThingsBoard (thingsboard.md) | Las verificaciones de equipo (lista abajo) están hechas, y las reglas y alarmas responden a los atributos del ESP32 |
 | **6. Pantalla** | Páginas de la pantalla (sección 7), en su propio bus SPI | Muestra el estado sin afectar el lazo |
+| **7. OTA** | Actualización del firmware desde ThingsBoard (paquete OTA del perfil, descarga por MQTT, checksum, la otra partición y reinicio), con rollback si la versión nueva no llega a conectarse | Se actualiza un ESP32 en el sitio sin tocarlo, y una versión que no conecta vuelve sola a la anterior |
 
 **Verificaciones de equipo (etapa 5)**, tomadas de los puntos *a verificar* de los demás documentos:
 
