@@ -71,4 +71,5 @@ struct SystemState {
     CloudState cloud;
     ControlState control;
     LoopStats loop;
+    uint32_t can_reinits = 0;  // MCP2515 reconfigurations (drivers/can_mcp2515)
 };

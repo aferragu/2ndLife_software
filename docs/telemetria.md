@@ -2,7 +2,7 @@
 
 Lista única de lo que el ESP32 envía a ThingsBoard y de lo que recibe. El firmware, los dashboards y las cadenas de reglas se construyen contra esta lista. Complementa la sección 6 de [arquitectura.md](arquitectura.md).
 
-Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4. La sección 8 lista los nombres del firmware v1, para la migración.
+Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4; el RPC `reboot` y `sys_can_reinits`, después de la etapa 5. La sección 8 lista los nombres del firmware v1, para la migración.
 
 ## 1. Convenciones
 
@@ -138,6 +138,7 @@ Se publican cuando cambian, y todos juntos al conectar.
 | `sys_safe_mode` | bool | El ESP32 está aplicando `safe_ongrid_kw` porque perdió ThingsBoard o recién arrancó |
 | `sys_thermal_state` | texto | `MONITOR` o `COOLING` |
 | `sys_config_rejected` | texto | Último atributo compartido rechazado por estar fuera de rango o ser incoherente: key y valor recibido |
+| `sys_can_reinits` | número | Veces que se reconfiguró el MCP2515 por falta de tramas desde el arranque (firmware.md, sección 7). Si sube con el BMS encendido, el controlador se está reseteando (por ejemplo, por caídas de la alimentación); con el BMS apagado sube cada 10 s |
 | `bat_state` | texto | `OFFLINE`, `CARGANDO`, `DESCARGANDO` o `STANDBY` (estados.md, 2.5) |
 | `bms_data_ok` | bool | El dato del BMS es válido y reciente |
 | `inv_comm_ok` | bool | El inversor responde por Modbus |
@@ -235,6 +236,7 @@ Comandos puntuales que necesitan confirmación. El ESP32 responde si se pudo eje
 
 | Método | Parámetros | Descripción |
 | --- | --- | --- |
+| `reboot` | ninguno | Reinicia el ESP32. Responde `{"ok": true}` y reinicia 1 s después, para que la respuesta llegue. Mientras reinicia, el inversor mantiene lo último que recibió hasta su timeout de EMS (30 s) |
 | `reset_protection` | `{"target": "thermal" \| "gas"}` | Rearma una protección con latch. Se rechaza si la condición sigue presente: para `thermal`, temperatura desconocida o no por debajo de `cool_pot_c`; para `gas`, detector sin respuesta o no en estado normal. Responde `{"ok": true\|false, "result": "reset" \| "condition still present" \| "protection not active" \| "unknown target"}` |
 
 ## 7. Presupuesto

@@ -24,6 +24,7 @@ enum class ClientAttr : uint8_t {
     SysFwVersion,
     InvFwVersion,
     SysConfigRejected,
+    SysCanReinits,
     // From the state machines and protections (estados.md)
     OffGrid,
     SysSafeMode,

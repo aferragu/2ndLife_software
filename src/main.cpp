@@ -89,10 +89,11 @@ void report(uint32_t now) {
     Serial.printf("  loop: %lu passes, max %lu ms (since boot %lu ms)\n",
                   (unsigned long)l.passes, (unsigned long)l.max_ms,
                   (unsigned long)l.max_ever_ms);
-    Serial.printf("  can: %s, frames %lu, ignored %lu, overflows %lu, requests %lu\n",
+    Serial.printf("  can: %s, frames %lu, ignored %lu, overflows %lu, requests %lu, "
+                  "reinits %lu\n",
                   c.ready ? "ready" : "NOT READY", (unsigned long)c.frames,
                   (unsigned long)c.ignored, (unsigned long)c.overflows,
-                  (unsigned long)c.requests);
+                  (unsigned long)c.requests, (unsigned long)c.reinits);
     Serial.printf("  bms: frames 0x%02X, age %.1f s, addr %u, %.1f V, %.1f A, SOC %.0f %%, "
                   "cell %.3f-%.3f V, %.1f-%.1f C, status %u, fault 0x%02X, "
                   "alarm 0x%04X, prot 0x%04X, forbid chg %d dis %d\n",
@@ -182,6 +183,7 @@ void loop() {
 
     // 1. CAN: drain the controller, without waiting.
     can_poll(start, state.bms);
+    state.can_reinits = can_stats().reinits;
 
     // 2. Control, once per second: fans now, inverter writes through the
     // Modbus pass.

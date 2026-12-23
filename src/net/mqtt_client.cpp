@@ -72,6 +72,11 @@ uint32_t last_telemetry_ms = 0;
 uint32_t last_attributes_ms = 0;
 bool was_connected = false;
 
+// RPC reboot: the restart waits so the response reaches ThingsBoard first.
+constexpr uint32_t REBOOT_DELAY_MS = 1000;
+bool reboot_pending = false;
+uint32_t reboot_requested_ms = 0;
+
 // Outgoing payloads. A single buffer: there is one loop and the publishing
 // functions never run nested.
 char payload[MQTT_BUFFER_SIZE];
@@ -209,6 +214,10 @@ void handle_rpc(const char* request_id, JsonDocument& request) {
         const ResetResult r = control_reset(*state, target);
         response["ok"] = r == ResetResult::Done;
         response["result"] = reset_result_text(r);
+    } else if (strcmp(method, "reboot") == 0) {
+        reboot_pending = true;
+        reboot_requested_ms = millis();
+        response["ok"] = true;
     } else {
         response["ok"] = false;
         response["error"] = "unknown method";
@@ -318,6 +327,15 @@ void net_loop(uint32_t now_ms) {
 
     if (mqtt.connected()) {
         mqtt.loop();  // incoming messages and keepalive
+    }
+
+    // millis(), not now_ms: the request was stamped during this pass, after
+    // now_ms, and the unsigned difference would wrap around.
+    if (reboot_pending && millis() - reboot_requested_ms >= REBOOT_DELAY_MS) {
+        Serial.println("[mqtt] reboot requested by RPC");
+        Serial.flush();
+        mqtt.disconnect();
+        ESP.restart();
     }
 
     const bool connected = mqtt.connected();
