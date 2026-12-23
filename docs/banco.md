@@ -483,4 +483,5 @@ Con el firmware final y el cargador definitivo funcionando:
 - **F11, isla:** cortar la red con el sistema andando y volverla; tiempos de conmutación, y qué pasa con la tensión si el cargador no baja la potencia a tiempo.
 - **Relé de los ventiladores:** alejarlo de la placa, o separar su alimentación, si vuelven los reinicios al conmutar.
 - **Detector de gas** respondiendo, y los puntos de gas de la parte 2.
+- **Offset de corriente del BMS:** en reposo, con SOC 100 % y el inversor quieto (`inv_p_kw` ≈ 0), `bms_current_a` marca −2,2 A fijos, y `bat_state` queda en DESCARGANDO. En el banco, cargando, el BMS marcaba ~2 A menos que el inversor. Revisar el ajuste de cero en la configuración del BMS; si no se puede corregir, subir `bat_idle_current_a` a 3 A (eso no corrige `bms_current_a`).
 - **API de EveMove:** el 15/12 dio la alarma *EveMove API Write Fail*. Con el cargador nuevo (OCPP y perfiles de carga andando), verificar que R4 escriba `maxPowerKw` sin errores y que el cargador lo respete, también en el caso de la F8 (35 kW con la placa caída).
