@@ -428,3 +428,4 @@ Es para monitoreo, no para facturación, que se hace por otro lado. Si el ESP32 
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
 - Con EveMove (R4): modo seguro de 35 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
+- **R5 al final de la carga.** El 23/12, cargando a 25 A cerca del 100 %, la celda más alta pasó un momento de `V2` (4,1 V): la rampa bajó la corriente, la celda se relajó y la corriente volvió a subir (demora del lazo: telemetría cada 15 s más la respuesta del inversor). Si se repite en operación normal: primero bajar `V1` (por ejemplo a 3,95 V); si no alcanza, en el script, subir despacio y bajar de inmediato, e histéresis en `V2`.
