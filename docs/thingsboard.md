@@ -65,18 +65,18 @@ Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device
 
 Pasos para dejar un sistema funcionando en una cuenta de ThingsBoard vacía (o en una que ya tiene otros dispositivos) con los archivos de la carpeta `thingsboard/` del repositorio. Hace falta ThingsBoard 4.3 o posterior, por las reglas de alarma y los campos calculados, y una computadora con `bash`, `curl` y `python3`. Los pasos con interfaz se hacen con un usuario administrador del tenant.
 
-**1. Perfil del dispositivo.** En *Device profiles*, crear el perfil **`2ndLife EMS`**, transporte por defecto. Todavía sin cadena de reglas. Los dashboards buscan el dispositivo por este nombre (sección 4).
+**1. Perfil del dispositivo.** En *Device profiles*, crear el perfil **`Battery Backed Charger`**, transporte por defecto. Todavía sin cadena de reglas. Los dashboards buscan el dispositivo por este nombre (sección 4).
 
 **2. Cadenas de reglas.** En *Rule chains*, importar en este orden:
 
 1. `rule_chains/2ndlife_evemove_api.json` (R4).
 2. `rule_chains/2ndlife_ems.json` (R1 y el resto de la Root). Al importarla, abrir el nodo *To EveMove API* y volver a elegir como destino la cadena `2ndLife EveMove API`: la exportación la guarda por su identificador interno, que cambia de una cuenta a otra. Guardar.
 
-Después, en el perfil `2ndLife EMS`, elegir `2ndLife EMS` como *Default rule chain*. Ojo con el límite de cadenas del plan (sección 3).
+Después, en el perfil `Battery Backed Charger`, elegir `2ndLife EMS` como *Default rule chain*. Ojo con el límite de cadenas del plan (sección 3).
 
-**3. Dispositivo proxy de EveMove.** En *Devices*, crear **`EVEmove_PowerLimit_Public`** (puede quedar en el perfil por defecto). Su token de acceso es el que se le da a EveMove para leer `maxPowerKw` (R4). No hace falta cargarle nada: la regla escribe `maxPowerKw` en el primer envío.
+**3. Dispositivo proxy de EveMove.** En *Devices*, crear **`2ndLife Proxy`** (puede quedar en el perfil por defecto). Su token de acceso es el que se le da a EveMove para leer `maxPowerKw` (R4). No hace falta cargarle nada: la regla escribe `maxPowerKw` en el primer envío.
 
-**4. Dispositivo del equipo.** En *Devices*, crear el dispositivo con el perfil `2ndLife EMS`. Anotar:
+**4. Dispositivo del equipo.** En *Devices*, crear el dispositivo con el perfil `Battery Backed Charger`. Anotar:
 
 - su **ID** (*Copy device Id*) y el del proxy, para los scripts;
 - su **token de acceso** (*Copy access token*), que va como `TB_ACCESS_TOKEN` en `include/credentials.h` del firmware.
@@ -160,7 +160,7 @@ Las energías de la hora de la prueba se escriben recién cuando la hora cierra 
 **Límite del plan:** la cuenta de ThingsBoard admite pocas cadenas de reglas (unas 3, *a confirmar*). Se usan las tres:
 
 - **Root:** la usan los otros dispositivos de la cuenta y no se toca.
-- **`2ndLife EMS`:** la cadena por defecto del perfil `2ndLife EMS`. Es una copia de la Root (guarda telemetría y atributos) más R1, y manda los mensajes de atributos actualizados a la cadena de EveMove.
+- **`2ndLife EMS`:** la cadena por defecto del perfil `Battery Backed Charger`. Es una copia de la Root (guarda telemetría y atributos) más R1, y manda los mensajes de atributos actualizados a la cadena de EveMove.
 - **`2ndLife EveMove API`:** R4, el envío a EveMove y al proxy. Se llama desde `2ndLife EMS` con un nodo *Rule chain*.
 
 Como no hay lugar para más cadenas, lo que se puede resolver en el perfil del dispositivo va ahí, porque no cuenta como cadena: las alarmas (R7, reglas de alarma) y los cálculos (R3 y R5, campos calculados). En las cadenas quedan solo R1, que sale de un evento de la plataforma, y R4, que necesita el nodo de llamada REST. La cadena anterior de EveMove, `EMS - Oferta de potencia`, se pasó a R4 y se borró.
@@ -258,11 +258,11 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95
 El valor llega a EveMove por dos caminos:
 
 - **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el token en el encabezado `X-API-Key`. La URL, el identificador del cargador y el token son atributos de servidor del dispositivo (`evemove_api_url`, `evemove_charge_box_id`, `evemove_charge_box_token`, sección 2.1), no van escritos en la regla: un nodo *Originator attributes* los trae a los metadatos del mensaje, y el nodo REST los toma de ahí (el campo de URL acepta `${clave}` para metadatos y `$[clave]` para datos del mensaje). EveMove no tiene acceso a este dispositivo, así que no los ve.
-- **Dispositivo proxy** `EVEmove_PowerLimit_Public`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
+- **Dispositivo proxy** `2ndLife Proxy`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
 
 **Nodos.** R4 es la cadena `2ndLife EveMove API`. En la cadena `2ndLife EMS`, la salida *Attributes Updated* del *Message Type Switch* va al nodo *To EveMove API*, que le pasa el mensaje. Por ahí entra el aviso de R3: cada vez que cambia `evse_limit_kw`, ThingsBoard manda a la cadena un mensaje de atributos actualizados con el valor nuevo, y en los metadatos el ámbito (`scope`) en que se guardó. También entran otros mensajes de atributos actualizados, por ejemplo cuando se cambia un atributo compartido a mano; el filtro los descarta.
 
-1. **Filtro** (script): `return msg.evse_limit_kw != null && metadata.scope == "SERVER_SCOPE";`. No hace falta preguntar qué dispositivo es: a esta cadena solo llegan mensajes de dispositivos con el perfil `2ndLife EMS`. De acá salen las dos ramas.
+1. **Filtro** (script): `return msg.evse_limit_kw != null && metadata.scope == "SERVER_SCOPE";`. No hace falta preguntar qué dispositivo es: a esta cadena solo llegan mensajes de dispositivos con el perfil `Battery Backed Charger`. De acá salen las dos ramas.
 
 Rama de la API:
 
@@ -359,7 +359,7 @@ Dos dashboards que se usan a la vez, uno al lado del otro, sin repetir contenido
 
 Ninguno edita parámetros: los atributos compartidos y de servidor se cambian a mano en la pestaña de atributos del dispositivo. Ambos se construyen exclusivamente con las keys de [telemetria.md](telemetria.md), de la sección 2.1 y de los campos calculados.
 
-**Sin identificadores.** Los dashboards no llevan el identificador de ningún dispositivo: usan dos alias, *Equipo* (el dispositivo con el perfil `2ndLife EMS`) y *Proxy EveMove* (el dispositivo llamado `EVEmove_PowerLimit_Public`). Se importan tal cual en cualquier cuenta, con `tb_set_dashboards.sh` o a mano. Con más de un equipo en el perfil, el alias *Equipo* toma uno; para ese caso habría que agregar un selector.
+**Sin identificadores.** Los dashboards no llevan el identificador de ningún dispositivo: usan dos alias, *Equipo* (el dispositivo con el perfil `Battery Backed Charger`) y *Proxy EveMove* (el dispositivo llamado `2ndLife Proxy`). Se importan tal cual en cualquier cuenta, con `tb_set_dashboards.sh` o a mano. Con más de un equipo en el perfil, el alias *Equipo* toma uno; para ese caso habría que agregar un selector.
 
 **Origen.** La primera versión se generó a partir del dashboard del firmware v1 (los widgets que tenía, con las keys de telemetria.md, sección 8) y de la configuración por defecto que trae ThingsBoard para la tabla de alarmas y el botón de comando. De ahora en más, el archivo es la exportación: después de cambiar un dashboard en ThingsBoard, se exporta y se reemplaza el archivo.
 
@@ -425,7 +425,6 @@ Es para monitoreo, no para facturación, que se hace por otro lado. Si el ESP32 
 ## 5. Pendientes
 
 - Eficiencia del inversor en R3 (0,95, fija en el script), con Sebastián.
-- Alias de los dashboards: el perfil del dispositivo y el proxy tienen en ThingsBoard otros nombres que `2ndLife EMS` y `EVEmove_PowerLimit_Public`. Unificar los nombres (en ThingsBoard o en los alias de los JSON).
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
 - Con EveMove (R4): modo seguro de 35 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
