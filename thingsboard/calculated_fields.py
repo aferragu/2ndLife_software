@@ -5,7 +5,7 @@ ThingsBoard 4.3 calculated fields, saved with POST /api/calculatedField.
 The JSON format follows CalculatedField and its configurations in the
 ThingsBoard sources. Three types are used:
 
-  SCRIPT              a TBEL script (R3, R5), with test cases
+  SCRIPT              a TBEL script (R3, R5, energy counters), with test cases
   SIMPLE              a formula over the arguments (charger power)
   ENTITY_AGGREGATION  "Time series data aggregation": a function of the
                       arguments per interval (energies per hour)
@@ -114,6 +114,60 @@ return {"evse_limit_kw": Math.floor(limit) * 1.0};
 
 TS, SERVER, SHARED, CLIENT = "TS_LATEST", "SERVER_SCOPE", "SHARED_SCOPE", "CLIENT_SCOPE"
 
+# --- Energy counters (docs/thingsboard.md, 4.3) --------------------------------
+#
+# Four totals that only grow, like a meter, updated with every inverter
+# message (grid_p_kw and inv_p_kw arrive together): the energy of the step
+# since the previous message is added to the previous total.
+#
+# The previous totals are the field's own output, read back as arguments; the
+# time of the previous message is their timestamp. A step longer than
+# ENERGY_GAP_MS (ESP32 off or offline) adds nothing, so a gap does not count
+# the last power over the whole gap; the totals are written anyway, so the
+# next step starts from this message.
+#
+# Writing the totals can trigger the field again with the same power. That
+# run finds no new message (grid_p_kw not newer than the totals) and returns
+# an empty array: nothing is written.
+#
+# Reset: setting the server attribute energy_reset_ts to the current time in
+# ms (tb_reset_energy.sh) restarts the four totals from 0 at the next message.
+ENERGY_GAP_MS = 40000  # more than two telemetry periods (15 s)
+ENERGY_SCRIPT = """var now = ctx.args.grid_p_kw.ts;
+var last = ctx.args.energy_evse_total_kwh.ts;
+if (last == null) {
+    last = 0;
+}
+if (now == null || now <= last) {
+    return [];
+}
+var evse = energy_evse_total_kwh;
+var grid = energy_grid_total_kwh;
+var charge = energy_bat_charge_total_kwh;
+var discharge = energy_bat_discharge_total_kwh;
+if (last < energy_reset_ts) {
+    evse = 0;
+    grid = 0;
+    charge = 0;
+    discharge = 0;
+} else if (now - last <= %d) {
+    var h = (now - last) / 3600000.0;
+    evse = evse + Math.max(grid_p_kw + inv_p_kw, 0) * h;
+    grid = grid + Math.max(grid_p_kw, 0) * h;
+    if (inv_p_kw < 0) {
+        charge = charge - inv_p_kw * h;
+    } else {
+        discharge = discharge + inv_p_kw * h;
+    }
+}
+return [{"ts": now, "values": {
+    "energy_evse_total_kwh": evse,
+    "energy_grid_total_kwh": grid,
+    "energy_bat_charge_total_kwh": charge,
+    "energy_bat_discharge_total_kwh": discharge
+}}];
+""" % ENERGY_GAP_MS
+
 # --- Charger power and energies (docs/thingsboard.md, 4.3) --------------------
 #
 # The charger is the only load of the site and is not measured: its power is
@@ -153,6 +207,69 @@ FIELDS = [
             "energy_grid_kwh": ("AVG", "grid_p_kw"),
             "energy_battery_kwh": ("AVG", "inv_p_kw"),
             "energy_evse_kwh": ("AVG", "evse_p_kw"),
+        },
+    },
+    {
+        "name": "Energías acumuladas",
+        "description": "docs/thingsboard.md 4.3: contadores totales de energía (kWh)",
+        "script": ENERGY_SCRIPT,
+        "arguments": {
+            "grid_p_kw": (TS, None, None),
+            "inv_p_kw": (TS, None, None),
+            "energy_evse_total_kwh": (TS, None, "0"),
+            "energy_grid_total_kwh": (TS, None, "0"),
+            "energy_bat_charge_total_kwh": (TS, None, "0"),
+            "energy_bat_discharge_total_kwh": (TS, None, "0"),
+            "energy_reset_ts": ("ATTRIBUTE", SERVER, "0"),
+        },
+        "output_key": None,  # time series, several keys
+        # Values are value or (value, ts). Timestamps in ms; the previous
+        # message at 1000000, 15 s steps. 20 kW from the grid plus 10 kW from
+        # the battery for 15 s: 0.0833 + 0.0417 kWh.
+        "tests": [
+            ({"grid_p_kw": (20.0, 1015000), "inv_p_kw": (10.0, 1015000)},
+             {"energy_evse_total_kwh": 100.125, "energy_grid_total_kwh": 80.0 + 20 * 15 / 3600.0,
+              "energy_bat_charge_total_kwh": 5.0,
+              "energy_bat_discharge_total_kwh": 3.0 + 10 * 15 / 3600.0}),
+            # battery charging at 9 kW from the grid, charger idle
+            ({"grid_p_kw": (9.0, 1015000), "inv_p_kw": (-9.0, 1015000)},
+             {"energy_evse_total_kwh": 100.0, "energy_grid_total_kwh": 80.0 + 9 * 15 / 3600.0,
+              "energy_bat_charge_total_kwh": 5.0 + 9 * 15 / 3600.0,
+              "energy_bat_discharge_total_kwh": 3.0}),
+            # gap of 2 minutes: nothing added, totals rewritten at the new time
+            ({"grid_p_kw": (20.0, 1120000), "inv_p_kw": (10.0, 1120000)},
+             {"energy_evse_total_kwh": 100.0, "energy_grid_total_kwh": 80.0,
+              "energy_bat_charge_total_kwh": 5.0, "energy_bat_discharge_total_kwh": 3.0}),
+            # triggered by its own output: no new message, nothing written
+            ({"grid_p_kw": (20.0, 1000000), "inv_p_kw": (10.0, 1000000)}, None),
+            # reset requested after the last message: start from 0
+            ({"grid_p_kw": (20.0, 1015000), "inv_p_kw": (10.0, 1015000),
+              "energy_reset_ts": 1005000},
+             {"energy_evse_total_kwh": 0.0, "energy_grid_total_kwh": 0.0,
+              "energy_bat_charge_total_kwh": 0.0, "energy_bat_discharge_total_kwh": 0.0}),
+            # a reset older than the last message is already applied
+            ({"grid_p_kw": (20.0, 1015000), "inv_p_kw": (0.0, 1015000),
+              "energy_reset_ts": 900000},
+             {"energy_evse_total_kwh": 100.0 + 20 * 15 / 3600.0,
+              "energy_grid_total_kwh": 80.0 + 20 * 15 / 3600.0,
+              "energy_bat_charge_total_kwh": 5.0, "energy_bat_discharge_total_kwh": 3.0}),
+            # first message ever: totals with their default and no timestamp
+            ({"grid_p_kw": (20.0, 1015000), "inv_p_kw": (10.0, 1015000),
+              "energy_evse_total_kwh": (0.0, None), "energy_grid_total_kwh": (0.0, None),
+              "energy_bat_charge_total_kwh": (0.0, None),
+              "energy_bat_discharge_total_kwh": (0.0, None)},
+             {"energy_evse_total_kwh": 0.0, "energy_grid_total_kwh": 0.0,
+              "energy_bat_charge_total_kwh": 0.0, "energy_bat_discharge_total_kwh": 0.0}),
+            # the charger never counts negative power (measurement noise)
+            ({"grid_p_kw": (-0.2, 1015000), "inv_p_kw": (0.1, 1015000)},
+             {"energy_evse_total_kwh": 100.0, "energy_grid_total_kwh": 80.0,
+              "energy_bat_charge_total_kwh": 5.0,
+              "energy_bat_discharge_total_kwh": 3.0 + 0.1 * 15 / 3600.0}),
+        ],
+        "test_defaults": {
+            "energy_evse_total_kwh": (100.0, 1000000), "energy_grid_total_kwh": (80.0, 1000000),
+            "energy_bat_charge_total_kwh": (5.0, 1000000),
+            "energy_bat_discharge_total_kwh": (3.0, 1000000), "energy_reset_ts": 0,
         },
     },
     {
@@ -285,6 +402,13 @@ def configuration(f, arguments):
             "produceIntermediateResult": False,
             "output": time_series_output(),
         }
+    if f["output_key"] is None:
+        return {
+            "type": "SCRIPT",
+            "arguments": arguments,
+            "expression": f["script"],
+            "output": time_series_output(),
+        }
     return {
         "type": "SCRIPT",
         "arguments": arguments,
@@ -323,17 +447,28 @@ def definition(profile_id, f):
     }
 
 
+def test_argument(v):
+    """A test value: value, or (value, ts); ts None leaves it out (no data yet)."""
+    value, ts = v if isinstance(v, tuple) else (v, 0)
+    arg = {"type": "SINGLE_VALUE", "value": value}
+    if ts is not None:
+        arg["ts"] = ts
+    return arg
+
+
 def cmd_tests():
+    # Expected: a number for the output key, a dict of key: value for a
+    # time series output, or None for an empty result (nothing written).
     for f in FIELDS:
         for values, expected in f.get("tests", []):
             args = dict(f["test_defaults"])
             args.update(values)
             body = {
                 "expression": f["script"],
-                "arguments": {k: {"type": "SINGLE_VALUE", "ts": 0, "value": v}
-                              for k, v in args.items()},
+                "arguments": {k: test_argument(v) for k, v in args.items()},
             }
-            print("\t".join([json.dumps(body), json.dumps(expected), f["output_key"], f["name"]]))
+            print("\t".join([json.dumps(body), json.dumps(expected), f["output_key"] or "-",
+                              f["name"]]))
 
 
 def cmd_fields(profile_id):

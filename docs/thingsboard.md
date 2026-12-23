@@ -55,7 +55,8 @@ En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard co
   Pisa las keys que ya existen y deja las demás. Al final avisa si el device tiene atributos compartidos que el firmware no usa, como nombres viejos o errores de tipeo.
 - **`tb_clear_device.sh [--all] DEVICE_ID`** deja el device vacío: borra los atributos de cliente, los compartidos y toda la telemetría, con su historial. Los atributos de cliente no se pueden borrar desde la interfaz, solo por la API. Los de servidor se conservan, porque tienen los parámetros de las reglas y las credenciales de EveMove; con `--all` se borran también. Los que mantiene ThingsBoard (`active`, `lastActivityTime`, …) no se tocan nunca. Antes de borrar muestra qué va a borrar y pide escribir el nombre del device.
 - **`tb_set_alarms.sh [--dry-run] DEVICE_ID`** carga las reglas de alarma de R7 para el perfil del device, definidas en `alarms.py`. Son reglas del sistema de alarmas de ThingsBoard 4.3 (*Alarms → Alarm rules*), que se guardan con `POST /api/alarm/rule`. Si se corre otra vez, actualiza las que ya existen en vez de duplicarlas. Las reglas de alarma viejas del perfil (*Old* en la interfaz) no las toca. Con `--dry-run` deja en `thingsboard/.backup/`, que git ignora, lo que enviaría, sin enviarlo. Si el device está en el perfil por defecto, no hace nada.
-- **`tb_set_calculated_fields.sh [--test-only] DEVICE_ID`** carga los campos calculados del perfil (R3, R5, la potencia del cargador y las energías por hora), definidos en `calculated_fields.py`. Antes de guardar, corre los casos de prueba de cada script en el motor TBEL del propio ThingsBoard (`POST /api/calculatedField/testScript`) y, si alguno no da lo esperado, no guarda nada. Si se corre otra vez, actualiza los campos que ya existen. Con `--test-only` solo corre las pruebas.
+- **`tb_set_calculated_fields.sh [--test-only] DEVICE_ID`** carga los campos calculados del perfil (R3, R5, la potencia del cargador, las energías por hora y los contadores de energía), definidos en `calculated_fields.py`. Antes de guardar, corre los casos de prueba de cada script en el motor TBEL del propio ThingsBoard (`POST /api/calculatedField/testScript`) y, si alguno no da lo esperado, no guarda nada. Si se corre otra vez, actualiza los campos que ya existen. Con `--test-only` solo corre las pruebas.
+- **`tb_reset_energy.sh DEVICE_ID`** pone en 0 los contadores de energía (sección 4.3): guarda en el atributo de servidor `energy_reset_ts` la hora actual, y el campo calculado arranca los cuatro totales de 0 con el próximo mensaje del inversor. El historial de los contadores se conserva.
 - **`tb_set_dashboards.sh`** carga los dos dashboards de la sección 4 (`dashboard_monitoreo.json`, `dashboard_testing.json`). Si ya existe uno con el mismo título, lo reemplaza conservando su identificador, así los enlaces y permisos siguen andando. También se pueden importar a mano (*Dashboards → + → Import dashboard*).
 - **`params_json.py`** imprime los atributos compartidos del firmware en JSON. Lo usa `tb_init_device.sh`; sirve también para mirar los defaults.
 
@@ -405,10 +406,11 @@ El rearme va en este dashboard porque es una acción de la operación normal: de
 
 ### 4.3 Energía
 
-Dos campos calculados del perfil del dispositivo, sin script, cargados con `tb_set_calculated_fields.sh` (sección 2.3):
+Tres campos calculados del perfil del dispositivo, cargados con `tb_set_calculated_fields.sh` (sección 2.3):
 
 1. **Potencia del cargador** (campo *simple*, una fórmula): `evse_p_kw = grid_p_kw + inv_p_kw`. El cargador es el único consumo del sitio y no se mide; lo que consume es lo que da la red más lo que da el inversor, con los signos de telemetria.md, sección 1 (red positiva al importar, inversor positivo al entregar). Se guarda como telemetría con cada mensaje del inversor, que trae las dos keys juntas.
 2. **Energías por hora** (*Time series data aggregation*): el promedio de cada potencia en cada hora, con el huso horario de Montevideo. Acepta datos que lleguen hasta 60 s después de cerrar la hora.
+3. **Energías acumuladas** (script): cuatro contadores totales, como un medidor, que se actualizan con cada mensaje del inversor.
 
 | Key | Cálculo por hora | Para qué sirve |
 | --- | --- | --- |
@@ -422,10 +424,27 @@ El promedio de la potencia en kW durante una hora es la energía de esa hora en 
 
 Es para monitoreo, no para facturación, que se hace por otro lado. Si el ESP32 deja de publicar durante una hora, el promedio usa solo los datos que llegaron y el valor de esa hora puede quedar desviado.
 
+Cada valor por hora se guarda con la hora en que empieza el intervalo, y recién cuando la hora cierra. Una tarjeta que suma estas keys en la última hora no encuentra datos (N/A), y la de "hoy" muestra el total hasta la última hora cerrada.
+
+**Contadores de energía.** Para un valor en vivo, el campo *Energías acumuladas* suma a cada total la energía del tramo desde el mensaje anterior: potencia × tiempo, con la potencia del mensaje nuevo.
+
+| Key | Suma | Para qué sirve |
+| --- | --- | --- |
+| `energy_evse_total_kwh` | `grid_p_kw + inv_p_kw`, si es positiva | Energía entregada al cargador |
+| `energy_grid_total_kwh` | `grid_p_kw`, si es positiva | Energía importada de la red |
+| `energy_bat_charge_total_kwh` | `−inv_p_kw`, si `inv_p_kw` es negativa | Energía que entró al inversor para cargar la batería (lado de alterna, con las pérdidas del inversor) |
+| `energy_bat_discharge_total_kwh` | `inv_p_kw`, si es positiva | Energía que entregó la batería (lado de alterna) |
+
+- Los totales solo crecen. La energía de un período es la diferencia entre el último valor y el primero del período.
+- El total anterior es la propia salida del campo, leída como argumento, y su marca de tiempo es la del mensaje anterior.
+- Un tramo de más de 40 s (más de dos períodos de telemetría: ESP32 apagado o sin conexión) no suma nada, para no contar la última potencia durante todo el hueco.
+- Para ponerlos en 0: `tb_reset_energy.sh` (sección 2.3), que guarda la hora actual en el atributo de servidor `energy_reset_ts`.
+
 ## 5. Pendientes
 
 - Eficiencia del inversor en R3 (0,95, fija en el script), con Sebastián.
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
 - Con EveMove (R4): modo seguro de 35 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
+- **Contadores de energía:** el campo usa su propia salida como entrada. Al cargarlo, verificar con el debug del campo durante unos minutos que cada mensaje del inversor sume una sola vez y que los totales no se queden fijos. Agregar al dashboard un botón para `tb_reset_energy.sh` (que escriba `energy_reset_ts` con la hora actual).
 - **R5 al final de la carga.** El 23/12, cargando a 25 A cerca del 100 %, la celda más alta pasó un momento de `V2` (4,1 V): la rampa bajó la corriente, la celda se relajó y la corriente volvió a subir (demora del lazo: telemetría cada 15 s más la respuesta del inversor). Si se repite en operación normal: primero bajar `V1` (por ejemplo a 3,95 V); si no alcanza, en el script, subir despacio y bajar de inmediato, e histéresis en `V2`.
