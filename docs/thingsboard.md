@@ -189,9 +189,9 @@ Usa la detección de actividad de la plataforma: si pasa `inactivityTimeout` des
 
 El ESP32 hace lo simétrico de su lado: sin ThingsBoard, toma de la red `safe_ongrid_kw` (estados.md, máquina A).
 
-**Demora de detección:** hasta `inactivityTimeout` (60 s) más el intervalo de revisión de la plataforma (60 s), o sea hasta 2 minutos. Durante ese tiempo el cargador sigue con el último límite. El ESP32 entra en modo seguro antes, a los 30 s (`cloud_timeout_ms`), así que en ese intervalo la batería aporta la diferencia entre el límite del cargador y los 35 kW de red.
+**Demora de detección:** hasta `inactivityTimeout` (60 s) más el intervalo de revisión de la plataforma (60 s), o sea hasta 2 minutos. Durante ese tiempo el cargador sigue con el último límite. El ESP32 entra en modo seguro antes, a los 30 s (`cloud_timeout_ms`), así que en ese intervalo la batería aporta la diferencia entre el límite del cargador y los 37 kW de red.
 
-**Corte de red e internet a la vez (decidido: se acepta).** El ESP32 probablemente no llegue a publicar `off_grid = true`, y R3 usaría el límite con red (`safe_ongrid_kw`, 35 kW) en vez del de isla (25 kW). Se acepta así porque el cargador comparte la conexión a internet con el ESP32: sin internet, EveMove tampoco le llega, y el cargador queda con su propio límite sin conexión (R4). La batería la protege igual el límite local de descarga del ESP32 en isla (arquitectura.md, sección 4.2), que no depende de ThingsBoard.
+**Corte de red e internet a la vez (decidido: se acepta).** El ESP32 probablemente no llegue a publicar `off_grid = true`, y R3 usaría el límite con red (`safe_ongrid_kw`, 37 kW) en vez del de isla (25 kW). Se acepta así porque el cargador comparte la conexión a internet con el ESP32: sin internet, EveMove tampoco le llega, y el cargador queda con su propio límite sin conexión (R4). La batería la protege igual el límite local de descarga del ESP32 en isla (arquitectura.md, sección 4.2), que no depende de ThingsBoard.
 
 ### R3 — Límite del cargador
 
@@ -244,7 +244,7 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95
 | --- | --- | --- |
 | `evse_mode` | Atributo de servidor (R1) | `SAFE` |
 | `inv_shutdown`, `off_grid`, `prot_temp_high` | Atributos de cliente | `false` |
-| `grid_import_kw`, `safe_ongrid_kw`, `safe_offgrid_kw` | Atributos compartidos | 35, 35, 25 |
+| `grid_import_kw`, `safe_ongrid_kw`, `safe_offgrid_kw` | Atributos compartidos | 37, 37, 25 |
 | `inv_discharge_limit_a`, `bms_voltage_v` | Telemetría | 0 |
 | `evse_max_kw` | Atributo de servidor | 60 |
 
@@ -280,11 +280,11 @@ Rama del proxy, desde el filtro del paso 1, para que nunca le lleguen las creden
 
 **Debug.** Con el debug activado, ThingsBoard guarda los metadatos del mensaje en los eventos de los nodos, y entre ellos el token. Sirve para probar, pero en producción hay que apagarlo.
 
-**Si EveMove no puede leer el valor** (ThingsBoard caído o sin respuesta), el cargador pasa a modo seguro: `safe_ongrid_kw`, hoy 35 kW, por debajo de `grid_import_kw` (40 kW). Es lo simétrico de R1, que cubre la caída del ESP32 pero no la de ThingsBoard. Ese valor no cubre la isla, que pide 25 kW (`safe_offgrid_kw`): EveMove no sabe si estamos en isla, y si se cae ThingsBoard tampoco puede enterarse. En ese caso acota el daño el límite local de descarga del ESP32 en isla, como en R1.
+**Si EveMove no puede leer el valor** (ThingsBoard caído o sin respuesta), el cargador pasa a modo seguro: `safe_ongrid_kw`, 37 kW, por debajo de `grid_import_kw` (40 kW). Es lo simétrico de R1, que cubre la caída del ESP32 pero no la de ThingsBoard. Ese valor no cubre la isla, que pide 25 kW (`safe_offgrid_kw`): EveMove no sabe si estamos en isla, y si se cae ThingsBoard tampoco puede enterarse. En ese caso acota el daño el límite local de descarga del ESP32 en isla, como en R1.
 
 *A confirmar con EveMove:*
 
-- Que el modo seguro sea 35 kW.
+- Que el modo seguro sea 37 kW (su valor por defecto ya es 37).
 - Cada cuánto consultan el proxy; estiman que poco, se verifica en la prueba.
 - Qué pasa si se corta internet en el sitio. Si el cargador comparte la conexión con el ESP32, EveMove pierde también el cargador, y el límite que aplica es el que el cargador tenga configurado localmente para operar sin conexión. Conviene que ese valor sea también un valor seguro.
 
@@ -444,7 +444,7 @@ Cada valor por hora se guarda con la hora en que empieza el intervalo, y recién
 
 - Eficiencia del inversor en R3 (0,95, fija en el script), con Sebastián.
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
-- Con EveMove (R4): modo seguro de 35 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
+- Con EveMove (R4): modo seguro de 37 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
 - **R3 con el inversor apagado:** si el inversor responde por Modbus pero no está andando (`inv_running` = false, por ejemplo dormido), R3 igual suma la batería al límite y le promete al cargador potencia que no hay. Tratar `inv_running` = false como la pérdida de comunicación (`safe_ongrid_kw`, 0 en isla).
 - **Contadores de energía:** el campo usa su propia salida como entrada. Al cargarlo, verificar con el debug del campo durante unos minutos que cada mensaje del inversor sume una sola vez y que los totales no se queden fijos. Agregar al dashboard un botón para `tb_reset_energy.sh` (que escriba `energy_reset_ts` con la hora actual).

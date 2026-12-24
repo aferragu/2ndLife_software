@@ -58,7 +58,7 @@ Sin conexión, el ESP32 no sabe cuánto consume el cargador ni puede coordinar c
 
 **No** se pasa `grid_import_kw` a 0 al perder la conexión: con un vehículo cargando, toda la demanda caería sobre la batería y dispararía alguna protección.
 
-Esta potencia segura aplica cuando hay red (para el caso sin red, ver sección 3.4). Tiene que ser la misma en los dos lados. Se define como atributo compartido `safe_ongrid_kw`: ThingsBoard la usa en la regla que le habla a EveMove, y el ESP32 la guarda en flash al recibirla, para tenerla disponible aunque arranque sin conexión. Valor: **35 kW**, que es también el default del firmware. Al perder la conexión, la potencia tomada de la red baja de 40 a 35 kW, y ThingsBoard le pide a EveMove que el cargador no supere esos 35 kW.
+Esta potencia segura aplica cuando hay red (para el caso sin red, ver sección 3.4). Tiene que ser la misma en los dos lados. Se define como atributo compartido `safe_ongrid_kw`: ThingsBoard la usa en la regla que le habla a EveMove, y el ESP32 la guarda en flash al recibirla, para tenerla disponible aunque arranque sin conexión. Valor: **37 kW**, que es también el default del firmware. La red banca 40 kW, pero el límite del cargador es la potencia que se le ofrece al auto, y el consumo real queda 1–2 kW por encima: limitado a 40 kW, consume 41–42 kW. Al perder la conexión, la potencia tomada de la red baja de 40 a 37 kW, y ThingsBoard le pide a EveMove que el cargador no supere esos 37 kW. Es también el valor por defecto de EveMove cuando no puede leer el proxy.
 
 ### 3.3 Corriente de carga de la batería
 

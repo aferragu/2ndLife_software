@@ -175,7 +175,7 @@ void test_shared_attributes_rejected_are_reported() {
     const size_t applied = shared_attributes_apply(p, attrs, 5, rejected, sizeof(rejected));
     TEST_ASSERT_EQUAL(1, applied);
     TEST_ASSERT_EQUAL_FLOAT(40, p.get(ParamId::GridImport));
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeOngrid));
+    TEST_ASSERT_EQUAL_FLOAT(37, p.get(ParamId::SafeOngrid));
     TEST_ASSERT_EQUAL_STRING(
         "safe_ongrid_kw=99 (out of range); cool_on_c=25 (inconsistent); "
         "soc_min_pct=\"abc\" (out of range)",
