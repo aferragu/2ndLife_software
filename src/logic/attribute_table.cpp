@@ -19,6 +19,7 @@ const char* const KEYS[CLIENT_ATTR_COUNT] = {
     "inv_fw_version",
     "sys_config_rejected",
     "sys_can_reinits",
+    "sys_reset_reason",
     "off_grid",
     "sys_safe_mode",
     "sys_thermal_state",

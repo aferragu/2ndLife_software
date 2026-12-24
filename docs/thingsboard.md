@@ -395,7 +395,8 @@ El rearme va en este dashboard porque es una acción de la operación normal: de
 | Rampa | Gráfico temporal | `bms_cell_v_max`, `bms_cell_v_min`; referencias `V1`, `V2` |
 | Temperaturas | Gráfico temporal | `bms_temp_cell_max_c`, `bms_temp_cell_min_c`, `env_temp_c`; referencias `cool_on_c`, `cool_pot_c`, `cool_critical_c` |
 | Códigos | Valores actuales | `bms_fault`, `bms_alarm`, `bms_protection`, `inv_fault`, `inv_alarm`, `bms_charge_forbidden`, `bms_discharge_forbidden` |
-| Configuración | Valores actuales | `sys_config_rejected`, `sys_fw_version`, `inv_fw_version`, `sys_can_reinits`, `bms_charge_cutoff_v`, `bms_discharge_cutoff_v` |
+| Eventos | Tabla de telemetría, lo más nuevo arriba | `sys_event` (telemetria.md, sección 3.6) |
+| Configuración | Valores actuales | `sys_config_rejected`, `sys_fw_version`, `inv_fw_version`, `sys_can_reinits`, `sys_reset_reason`, `bms_charge_cutoff_v`, `bms_discharge_cutoff_v` |
 | Reinicio | Botón de comando con confirmación | RPC `reboot` |
 | Parámetros vigentes | Tabla de solo lectura | Atributos compartidos de telemetria.md, sección 5 |
 | Inversor (opcionales) | Valores y gráfico | `inv_v_*`, `inv_i_*`, `inv_p_*_kw`, `inv_freq_hz`, `inv_q_kvar`, `inv_dc_v`, `inv_dc_a`, solo si el firmware se compila con los opcionales |

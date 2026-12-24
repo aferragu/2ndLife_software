@@ -144,6 +144,9 @@ void test_client_attributes_from_state() {
     s.can_reinits = 2;
     client_attributes_update(s, 1000, "v2.0", t);
     TEST_ASSERT_EQUAL_FLOAT(2, t.current[(size_t)ClientAttr::SysCanReinits].n);
+    s.reset_reason = "brownout";
+    client_attributes_update(s, 1000, "v2.0", t);
+    TEST_ASSERT_EQUAL_STRING("brownout", t.current[(size_t)ClientAttr::SysResetReason].text);
 
     health_record(s.inverter.health, true, 3);
     s.inverter.status.running = true;
