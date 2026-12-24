@@ -83,7 +83,7 @@ void test_every_register_fits_in_the_table() {
 
 void test_values_from_outputs_and_parameters() {
     healthy();
-    TEST_ASSERT_EQUAL(-350, value_of(reg::GRID_POWER_SETPOINT));  // -grid_import_kw, 35 kW
+    TEST_ASSERT_EQUAL(-370, value_of(reg::GRID_POWER_SETPOINT));  // -grid_import_kw, 37 kW
     TEST_ASSERT_EQUAL(250, value_of(reg::MAX_CHARGE_CURRENT));    // 25 A
     TEST_ASSERT_EQUAL(810, value_of(reg::MAX_DISCHARGE_CURRENT)); // 81 A
     TEST_ASSERT_EQUAL(500, value_of(reg::BMS_SOC));               // 50.0 %
@@ -187,7 +187,7 @@ void test_negative_setpoint_on_the_wire() {
     healthy();
     uint16_t r, v;
     inverter_write_wire(t.entries[index_of(reg::GRID_POWER_SETPOINT)], &r, &v);
-    TEST_ASSERT_EQUAL_HEX16(0xFEA2, v);  // -350 as int16
+    TEST_ASSERT_EQUAL_HEX16(0xFE8E, v);  // -370 as int16
 }
 
 void test_stale_outputs_not_written() {

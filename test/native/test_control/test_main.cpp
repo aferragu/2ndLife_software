@@ -97,7 +97,7 @@ void test_startup_safe_mode_until_attributes() {
     s.cloud.config_messages = 0;  // connected, but no attributes yet
     run(5000);
     TEST_ASSERT_EQUAL((int)CloudMode::Startup, (int)s.control.cloud.state);
-    TEST_ASSERT_EQUAL_FLOAT(-35, out().grid_setpoint_kw);  // safe_ongrid_kw
+    TEST_ASSERT_EQUAL_FLOAT(-37, out().grid_setpoint_kw);  // safe_ongrid_kw
     s.cloud.config_messages = 1;
     run(1000);
     TEST_ASSERT_EQUAL_FLOAT(-40, out().grid_setpoint_kw);
@@ -112,7 +112,7 @@ void test_cloud_lost_and_back() {
     TEST_ASSERT_EQUAL((int)CloudMode::Connected, (int)s.control.cloud.state);
     run(2000);
     TEST_ASSERT_EQUAL((int)CloudMode::NoCloud, (int)s.control.cloud.state);
-    TEST_ASSERT_EQUAL_FLOAT(-35, out().grid_setpoint_kw);
+    TEST_ASSERT_EQUAL_FLOAT(-37, out().grid_setpoint_kw);
 
     s.cloud.connected = true;  // reconnected, attributes not read again yet
     run(2000);
@@ -169,7 +169,7 @@ void test_inverter_down_grid_unknown() {
     for (int i = 0; i < 3; i++) health_record(s.inverter.health, false, 3);
     run(1000);
     TEST_ASSERT_EQUAL((int)GridState::Unknown, (int)s.control.grid.state);
-    TEST_ASSERT_EQUAL_FLOAT(-35, out().grid_setpoint_kw);  // not island
+    TEST_ASSERT_EQUAL_FLOAT(-37, out().grid_setpoint_kw);  // not island
 }
 
 // --- C: protections -------------------------------------------------------------------

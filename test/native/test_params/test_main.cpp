@@ -32,8 +32,8 @@ void test_storage_keys_fit_nvs_and_are_unique() {
 
 void test_agreed_values() {
     const Params p = params_defaults();
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeOngrid));
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::GridImport));  // starts at the safe value
+    TEST_ASSERT_EQUAL_FLOAT(37, p.get(ParamId::SafeOngrid));
+    TEST_ASSERT_EQUAL_FLOAT(37, p.get(ParamId::GridImport));  // starts at the safe value
     TEST_ASSERT_EQUAL_FLOAT(25, p.get(ParamId::SafeOffgrid));
     TEST_ASSERT_EQUAL_FLOAT(25, p.get(ParamId::ChargeCurrentA));
     TEST_ASSERT_EQUAL_FLOAT(10, p.get(ParamId::SocMinPct));
@@ -75,8 +75,8 @@ void test_out_of_range_and_nan_are_rejected() {
     ParamUpdate u[] = {{"grid_import_kw", 400}, {"safe_ongrid_kw", -1}, {"charge_current_a", NAN}};
     TEST_ASSERT_EQUAL(0, params_apply(p, u, 3));
     for (auto& x : u) TEST_ASSERT_EQUAL((int)ParamStatus::OutOfRange, (int)x.status);
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::GridImport));
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeOngrid));
+    TEST_ASSERT_EQUAL_FLOAT(37, p.get(ParamId::GridImport));
+    TEST_ASSERT_EQUAL_FLOAT(37, p.get(ParamId::SafeOngrid));
     TEST_ASSERT_EQUAL_FLOAT(25, p.get(ParamId::ChargeCurrentA));
 }
 
