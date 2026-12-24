@@ -113,6 +113,8 @@ src/
     client_attributes.* Estado → atributos de cliente
     shared_attributes.* Validación de los atributos compartidos recibidos
     control.*           Ciclo de control: estado → entradas, máquinas, resolvedor; RPC de rearme
+    events.*            Eventos para ThingsBoard: cola y detección de cambios (puro)
+    event_log.*         Imprime y encola los eventos; causa del último reset
   logic/                Código puro, probado en la PC
     bms_parser.*        Frames CAN → datos del BMS
     inverter_parser.*   Registros → datos del inversor
@@ -169,6 +171,7 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 - Se aplica la máscara de dirección a los IDs (`0x4210 + dirección`).
 - Se corrigen los errores de parseo conocidos (`balance_charge_request`, `discharge_forbidden`).
 - El pedido `0x4200` se manda al arrancar: en el banco, con el firmware v1, un solo pedido alcanzó para que el BMS empezara a mandar sus frames periódicamente. Se repite solo si pasan 3 s sin recibir nada (por ejemplo, si el BMS se reinició).
+- Si pasan 10 s sin tramas, se vuelve a configurar el MCP2515, como máximo una vez cada 10 s. Una caída de la alimentación de 5 V puede resetear el MCP2515 sin resetear el ESP32, y después del reset queda en modo configuración, sin recibir nada. Los 10 s son más que `bms_timeout_ms` (5 s): primero se maneja la pérdida del BMS como siempre. También reintenta si el MCP2515 no contestó al arrancar. Cada reconfiguración suma uno en `sys_can_reinits`.
 
 **Modbus (inversor y gas).** ModbusMaster sin cambios, cada equipo en su puerto. El manejo de equipos caídos está en la agenda (sección 3).
 
@@ -186,7 +189,8 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 - **Atributos de cliente:** cada 1 s se compara contra lo último publicado y se envían, en un solo mensaje, los que cambiaron.
 - **Atributos compartidos:** se validan contra la tabla de parámetros, se guardan en flash los que cambiaron, y los rechazados se informan en `sys_config_rejected` como `key=valor (motivo)`. En el monitor serie, cada parámetro que cambia deja una línea `[params] cool_on_c: 25 -> 26`, y cada rechazo una línea `[mqtt] rejected: ...`; los valores que llegan sin cambios (al conectar llegan todos) no se muestran. Las keys desconocidas (por ejemplo, las de v1 que sigan en ThingsBoard) se ignoran.
 - **Versión:** `sys_fw_version` sale de git al compilar (`scripts/version.py`): el tag, o el commit si no hay tag, con `-dirty` si había cambios sin commitear.
-- **RPC:** `reset_protection` lo resuelve el control, que decide si rearma; la respuesta vuelve por MQTT.
+- **RPC:** `reset_protection` lo resuelve el control, que decide si rearma; la respuesta vuelve por MQTT. `reboot` responde y reinicia el ESP32 1 s después.
+- **Eventos:** `app/events` compara, después de cada ciclo de control, las protecciones, el estado del inversor, la red, los ventiladores y la orden de encendido con las del ciclo anterior, y cada cambio es un evento. Otros salen de donde pasan: el arranque, la reconfiguración del CAN, los parámetros, los RPC y la conexión. `app/event_log` los imprime en el monitor serie como `[event] ...` y los encola; `net/mqtt_client` publica hasta 4 por vuelta como `sys_event` (telemetria.md, sección 3.6).
 
 ## 9. Pines
 

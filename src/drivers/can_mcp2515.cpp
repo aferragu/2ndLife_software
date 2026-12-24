@@ -17,9 +17,17 @@ constexpr uint32_t REQUEST_RETRY_MS = 3000;
 // practice a pass reads at most a few; the bound only protects the loop.
 constexpr int MAX_FRAMES_PER_POLL = 16;
 
+// A supply dip can reset the MCP2515 without resetting the ESP32. After a
+// reset the controller stays in configuration mode and receives nothing, so
+// after this long without frames it is configured again. Longer than the
+// default bms_timeout_ms (5 s), so the BMS loss is handled first as usual.
+// Also retries a controller that did not answer.
+constexpr uint32_t REINIT_SILENCE_MS = 10000;
+
 MCP2515* mcp = nullptr;
 CanStats stats;
 uint32_t last_request_ms = 0;
+uint32_t last_init_ms = 0;
 
 void send_request(uint32_t now_ms) {
     can_frame f;
@@ -36,6 +44,7 @@ bool can_init(uint32_t now_ms) {
     if (mcp == nullptr) mcp = new MCP2515(pins::CAN_CS);
     pinMode(pins::CAN_INT, INPUT_PULLUP);
 
+    last_init_ms = now_ms;
     stats.ready = mcp->reset() == MCP2515::ERROR_OK &&
                   mcp->setBitrate(CAN_500KBPS, MCP_8MHZ) == MCP2515::ERROR_OK &&
                   mcp->setNormalMode() == MCP2515::ERROR_OK;
@@ -44,6 +53,16 @@ bool can_init(uint32_t now_ms) {
 }
 
 void can_poll(uint32_t now_ms, BmsData& bms) {
+    // Measured from the last frame or the last configuration, whichever is
+    // later: with the BMS off it retries every REINIT_SILENCE_MS.
+    if (now_ms - stats.last_frame_ms >= REINIT_SILENCE_MS &&
+        now_ms - last_init_ms >= REINIT_SILENCE_MS) {
+        stats.reinits++;
+        const bool ok = can_init(now_ms);
+        Serial.printf("[can] no frames for %lu s: MCP2515 reconfigured, %s\n",
+                      (unsigned long)(REINIT_SILENCE_MS / 1000), ok ? "ready" : "NOT ANSWERING");
+        return;
+    }
     if (!stats.ready) return;
 
     can_frame f;

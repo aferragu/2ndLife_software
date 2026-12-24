@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "app/control.h"
+#include "app/events.h"
 #include "app/params.h"
 #include "logic/bms_parser.h"
 #include "logic/device_health.h"
@@ -71,4 +72,7 @@ struct SystemState {
     CloudState cloud;
     ControlState control;
     LoopStats loop;
+    uint32_t can_reinits = 0;  // MCP2515 reconfigurations (drivers/can_mcp2515)
+    const char* reset_reason = "";  // sys_reset_reason (app/event_log)
+    EventQueue events;              // sys_event, until published
 };

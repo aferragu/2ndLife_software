@@ -10,6 +10,8 @@
 
 #include "app/client_attributes.h"
 #include "app/control.h"
+#include "app/event_log.h"
+#include "app/events.h"
 #include "app/inverter_writes.h"
 #include "app/params_store.h"
 #include "app/shared_attributes.h"
@@ -71,6 +73,15 @@ bool attempted = false;
 uint32_t last_telemetry_ms = 0;
 uint32_t last_attributes_ms = 0;
 bool was_connected = false;
+uint32_t lost_ms = 0;  // when the connection was lost, for the reconnection event
+
+// Events published per pass, so a full queue does not delay the loop.
+constexpr size_t EVENTS_PER_PASS = 4;
+
+// RPC reboot: the restart waits so the response reaches ThingsBoard first.
+constexpr uint32_t REBOOT_DELAY_MS = 1000;
+bool reboot_pending = false;
+uint32_t reboot_requested_ms = 0;
 
 // Outgoing payloads. A single buffer: there is one loop and the publishing
 // functions never run nested.
@@ -118,6 +129,32 @@ void publish_telemetry(uint32_t now) {
     // writes use (stale outputs are not written either).
     if (inverter_outputs_fresh(s, now)) {
         publish_items(items, telemetry_control(s.control.outputs, items));
+    }
+}
+
+// Queued events (app/events.h), one message each: {"sys_event": "..."}.
+// ThingsBoard puts the time of arrival; one that waited says how long ago
+// it happened. An event leaves the queue only once published.
+void publish_events(uint32_t now) {
+    EventQueue& q = state->events;
+    char text[EVENT_TEXT_LEN + 24];
+    if (q.lost > 0) {
+        snprintf(text, sizeof(text), "events: %lu lost (queue full)", (unsigned long)q.lost);
+        JsonDocument doc;
+        doc["sys_event"] = text;
+        serializeJson(doc, payload, sizeof(payload));
+        if (!mqtt.publish(TOPIC_TELEMETRY, payload)) return;
+        q.lost = 0;
+    }
+    for (size_t i = 0; i < EVENTS_PER_PASS; i++) {
+        const Event* e = event_queue_front(q);
+        if (e == nullptr) return;
+        event_format(*e, now, text, sizeof(text));
+        JsonDocument doc;
+        doc["sys_event"] = text;
+        serializeJson(doc, payload, sizeof(payload));
+        if (!mqtt.publish(TOPIC_TELEMETRY, payload)) return;
+        event_queue_pop(q);
     }
 }
 
@@ -194,11 +231,16 @@ void handle_shared_attributes(JsonObject obj) {
             const ParamDef& d = param_def((ParamId)i);
             Serial.printf("[params] %s: %g -> %g\n", d.key, (double)before.values[i],
                           (double)s.params.values[i]);
+            event_log("param %s: %g -> %g", d.key, (double)before.values[i],
+                      (double)s.params.values[i]);
         }
     }
     // The last message decides: empty if nothing was rejected.
     strncpy(s.cloud.config_rejected, rejected, sizeof(s.cloud.config_rejected) - 1);
-    if (rejected[0] != '\0') Serial.printf("[mqtt] rejected: %s\n", rejected);
+    if (rejected[0] != '\0') {
+        Serial.printf("[mqtt] rejected: %s\n", rejected);
+        event_log("param rejected: %s", rejected);
+    }
 }
 
 void handle_rpc(const char* request_id, JsonDocument& request) {
@@ -209,6 +251,10 @@ void handle_rpc(const char* request_id, JsonDocument& request) {
         const ResetResult r = control_reset(*state, target);
         response["ok"] = r == ResetResult::Done;
         response["result"] = reset_result_text(r);
+    } else if (strcmp(method, "reboot") == 0) {
+        reboot_pending = true;
+        reboot_requested_ms = millis();
+        response["ok"] = true;
     } else {
         response["ok"] = false;
         response["error"] = "unknown method";
@@ -219,6 +265,7 @@ void handle_rpc(const char* request_id, JsonDocument& request) {
     serializeJson(response, body, sizeof(body));
     mqtt.publish(topic, body);
     Serial.printf("[mqtt] rpc %s: %s\n", method, body);
+    event_log("rpc %s: %s", method, body);
 }
 
 void on_message(char* topic, uint8_t* data, unsigned int length) {
@@ -256,6 +303,9 @@ void on_connected(uint32_t now) {
     s.cloud.connections++;
     retry_delay_ms = RETRY_FIRST_MS;
     Serial.println("[mqtt] connected");
+    if (s.cloud.connections > 1) {
+        event_log("mqtt reconnected after %lu s", (unsigned long)((now - lost_ms) / 1000));
+    }
 
     // Subscriptions are lost with the session: always made again.
     mqtt.subscribe(TOPIC_ATTRIBUTES);
@@ -320,10 +370,21 @@ void net_loop(uint32_t now_ms) {
         mqtt.loop();  // incoming messages and keepalive
     }
 
+    // millis(), not now_ms: the request was stamped during this pass, after
+    // now_ms, and the unsigned difference would wrap around.
+    if (reboot_pending && millis() - reboot_requested_ms >= REBOOT_DELAY_MS) {
+        Serial.println("[mqtt] reboot requested by RPC");
+        Serial.flush();
+        mqtt.disconnect();
+        ESP.restart();
+    }
+
     const bool connected = mqtt.connected();
     if (connected) s.cloud.connected_ms = now_ms;
     if (was_connected && !connected) {
         Serial.printf("[mqtt] connection lost (state %d)\n", mqtt.state());
+        lost_ms = now_ms;
+        event_log("mqtt connection lost (state %d)", mqtt.state());
     }
     was_connected = connected;
     s.cloud.connected = connected;
@@ -357,6 +418,10 @@ void net_loop(uint32_t now_ms) {
         }
         return;
     }
+
+    // millis(), not now_ms: an RPC of this pass already queued its event
+    // after now_ms (same as the reboot check).
+    publish_events(millis());
 
     const uint32_t period = (uint32_t)s.params.get(ParamId::TelemetryPeriodMs);
     if (now_ms - last_telemetry_ms >= period) {

@@ -13,6 +13,7 @@ struct CanStats {
     uint32_t ignored = 0;        // other frames on the bus
     uint32_t overflows = 0;      // receive buffer overflows cleared
     uint32_t requests = 0;       // 0x4200 requests sent
+    uint32_t reinits = 0;        // reconfigurations after a silence
     uint32_t last_frame_ms = 0;  // last accepted frame
 };
 
@@ -23,7 +24,8 @@ bool can_init(uint32_t now_ms);
 
 // Reads every frame waiting in the controller, without waiting for new ones,
 // and decodes them into `bms`. Re-sends the 0x4200 request while the BMS is
-// silent. Called once per loop pass.
+// silent, and reconfigures the controller after a longer silence or if it did
+// not answer. Called once per loop pass.
 void can_poll(uint32_t now_ms, BmsData& bms);
 
 const CanStats& can_stats();

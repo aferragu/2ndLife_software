@@ -31,6 +31,8 @@ void client_attributes_update(const SystemState& s, uint32_t now_ms,
     if (inv.version[0] != '\0') attr_set_text(t, ClientAttr::InvFwVersion, inv.version);
     // Empty when the last message had no rejected values.
     attr_set_text(t, ClientAttr::SysConfigRejected, s.cloud.config_rejected);
+    attr_set_number(t, ClientAttr::SysCanReinits, (float)s.can_reinits);
+    attr_set_text(t, ClientAttr::SysResetReason, s.reset_reason);
 
     // Control: nothing until the first cycle.
     const ControlState& c = s.control;

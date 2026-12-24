@@ -2,7 +2,7 @@
 
 Lista única de lo que el ESP32 envía a ThingsBoard y de lo que recibe. El firmware, los dashboards y las cadenas de reglas se construyen contra esta lista. Complementa la sección 6 de [arquitectura.md](arquitectura.md).
 
-Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4. La sección 8 lista los nombres del firmware v1, para la migración.
+Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4; el RPC `reboot`, `sys_can_reinits`, `sys_reset_reason` y los eventos (`sys_event`), después de la etapa 5. La sección 8 lista los nombres del firmware v1, para la migración.
 
 ## 1. Convenciones
 
@@ -128,6 +128,29 @@ No confundir con los otros dos límites de descarga, que son entradas de este: `
 
 Se publican mientras las salidas del control están vigentes, es decir, con la misma condición con que se escriben en el inversor (no más viejas que 3 s). Con el firmware compilado en modo de solo lectura (`INVERTER_READ_ONLY`) se publican igual: son los valores que se escribirían.
 
+### 3.6 Eventos
+
+Una key de texto, `sys_event`, que se publica sola, en un mensaje propio, cada vez que pasa algo. Es lo que mostraría el monitor serie, para verlo desde ThingsBoard sin conexión a la placa. ThingsBoard le pone la hora de llegada. Sin conexión, los eventos esperan en una cola de 16 (si se llena, se descartan los más viejos y después sale `events: N lost (queue full)`), y uno que sale más de 30 s después de pasar lleva al final cuánto hace que pasó: `(hace 45 s)`, `(hace 5 min)`, `(hace 3 h)`. Con el reloj interno del ESP32: un reinicio vacía la cola.
+
+| Evento | Cuándo |
+| --- | --- |
+| `boot: reset <causa>, fw <versión>` | Al arrancar; la causa es la de `sys_reset_reason` |
+| `prot_temp_high on`, `prot_temp_critical on`, `prot_gas on`, `prot_soc_min on`, `prot_soc_min_offgrid on` (y `off`) | Una protección se activa o se libera (sección 4) |
+| `bms data invalid on` / `off` | Se pierden o vuelven los datos del BMS |
+| `dht not answering on` / `off`, `gas sensor not answering on` / `off` | Un sensor deja de contestar o vuelve |
+| `can: no frames for 10 s, MCP2515 reconfigured, ready` | El firmware reconfiguró el controlador CAN (firmware.md, sección 7). Uno por cada silencio, aunque reintente cada 10 s |
+| `inverter not answering` / `inverter answering` | El inversor deja de contestar por Modbus o vuelve |
+| `inverter running` / `inverter stopped` | Cambia el bit de marcha del registro 32 |
+| `inverter fault flag on` / `off`, `inverter alarm flag on` / `off` | Cambian los bits de falla o alarma del registro 32 |
+| `inverter command: on (650)` / `off (651)` | Cambia la orden de encendido que escribe el firmware |
+| `grid: on-grid`, `grid: island`, `grid: unknown` | Cambia el estado de la red (estados.md, máquina B) |
+| `fans on` / `off` | El firmware prende o apaga los ventiladores del gabinete |
+| `param <key>: <antes> -> <después>`, `param rejected: ...` | Cambia un atributo compartido, o se rechaza (sección 5) |
+| `rpc <método>: <respuesta>` | Llega un RPC (sección 6) |
+| `mqtt connection lost (state N)`, `mqtt reconnected after N s` | Se corta o vuelve la conexión con ThingsBoard |
+
+Los estados de marcha, falla y alarma del inversor se comparan solo mientras el inversor contesta: al dejar de contestar sale solo `inverter not answering`. Son pocos por día, así que casi no suman al presupuesto (sección 7).
+
 ## 4. Atributos de cliente (ESP32 → ThingsBoard)
 
 Se publican cuando cambian, y todos juntos al conectar.
@@ -138,6 +161,8 @@ Se publican cuando cambian, y todos juntos al conectar.
 | `sys_safe_mode` | bool | El ESP32 está aplicando `safe_ongrid_kw` porque perdió ThingsBoard o recién arrancó |
 | `sys_thermal_state` | texto | `MONITOR` o `COOLING` |
 | `sys_config_rejected` | texto | Último atributo compartido rechazado por estar fuera de rango o ser incoherente: key y valor recibido |
+| `sys_reset_reason` | texto | Por qué arrancó el ESP32: `power_on` (alimentación), `brownout` (caída de tensión), `software` (`ESP.restart()`, RPC `reboot`), `task_watchdog` (el lazo se trabó más de 10 s), `panic` (error del programa), `external` (botón EN), u otras de ESP-IDF |
+| `sys_can_reinits` | número | Veces que se reconfiguró el MCP2515 por falta de tramas desde el arranque (firmware.md, sección 7). Si sube con el BMS encendido, el controlador se está reseteando (por ejemplo, por caídas de la alimentación); con el BMS apagado sube cada 10 s |
 | `bat_state` | texto | `OFFLINE`, `CARGANDO`, `DESCARGANDO` o `STANDBY` (estados.md, 2.5) |
 | `bms_data_ok` | bool | El dato del BMS es válido y reciente |
 | `inv_comm_ok` | bool | El inversor responde por Modbus |
@@ -235,6 +260,7 @@ Comandos puntuales que necesitan confirmación. El ESP32 responde si se pudo eje
 
 | Método | Parámetros | Descripción |
 | --- | --- | --- |
+| `reboot` | ninguno | Reinicia el ESP32. Responde `{"ok": true}` y reinicia 1 s después, para que la respuesta llegue. Mientras reinicia, el inversor mantiene lo último que recibió hasta su timeout de EMS (30 s) |
 | `reset_protection` | `{"target": "thermal" \| "gas"}` | Rearma una protección con latch. Se rechaza si la condición sigue presente: para `thermal`, temperatura desconocida o no por debajo de `cool_pot_c`; para `gas`, detector sin respuesta o no en estado normal. Responde `{"ok": true\|false, "result": "reset" \| "condition still present" \| "protection not active" \| "unknown target"}` |
 
 ## 7. Presupuesto

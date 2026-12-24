@@ -14,7 +14,10 @@
 #include <WiFi.h>
 #include <esp_task_wdt.h>
 
+#include "app/client_attributes.h"
 #include "app/control.h"
+#include "app/event_log.h"
+#include "app/events.h"
 #include "app/inverter_writes.h"
 #include "app/modbus_agenda.h"
 #include "app/params_store.h"
@@ -57,6 +60,11 @@ WriteTable writes;
 uint32_t last_control_ms = 0;
 uint32_t last_dht_ms = 0;
 uint32_t last_report_ms = 0;
+EventSnapshot last_snapshot;
+bool have_snapshot = false;
+// CAN reconfigurations: one event per silence, not one every 10 s.
+uint32_t can_frames_seen = 0;
+bool can_silence_logged = false;
 
 // Loop watchdog: the Arduino core feeds it between passes of loop().
 // esp_task_wdt_init() with (timeout, panic) is the Arduino core 2 API, the
@@ -70,6 +78,22 @@ AgendaTimes agenda_times() {
     AgendaTimes t;
     t.inv_measurements_ms = (uint32_t)state.params.get(ParamId::TelemetryPeriodMs);
     return t;
+}
+
+// What events_detect() compares between control cycles (app/events.h).
+EventSnapshot event_snapshot() {
+    const ControlState& c = state.control;
+    const InverterState& inv = state.inverter;
+    EventSnapshot e;
+    e.protections = c.protections;
+    e.inv_up = device_ok(inv.health);
+    e.inv_running = inv.status.running;
+    e.inv_fault = inv.status.fault;
+    e.inv_alarm = inv.status.alarm;
+    e.grid = c.grid.state;
+    e.fans_on = c.outputs.fans_on;
+    e.inverter_on = c.outputs.inverter_on;
+    return e;
 }
 
 // Age of a reading in seconds, or -1 if it never arrived.
@@ -89,10 +113,11 @@ void report(uint32_t now) {
     Serial.printf("  loop: %lu passes, max %lu ms (since boot %lu ms)\n",
                   (unsigned long)l.passes, (unsigned long)l.max_ms,
                   (unsigned long)l.max_ever_ms);
-    Serial.printf("  can: %s, frames %lu, ignored %lu, overflows %lu, requests %lu\n",
+    Serial.printf("  can: %s, frames %lu, ignored %lu, overflows %lu, requests %lu, "
+                  "reinits %lu\n",
                   c.ready ? "ready" : "NOT READY", (unsigned long)c.frames,
                   (unsigned long)c.ignored, (unsigned long)c.overflows,
-                  (unsigned long)c.requests);
+                  (unsigned long)c.requests, (unsigned long)c.reinits);
     Serial.printf("  bms: frames 0x%02X, age %.1f s, addr %u, %.1f V, %.1f A, SOC %.0f %%, "
                   "cell %.3f-%.3f V, %.1f-%.1f C, status %u, fault 0x%02X, "
                   "alarm 0x%04X, prot 0x%04X, forbid chg %d dis %d\n",
@@ -159,6 +184,9 @@ void setup() {
     delay(200);
     Serial.printf("\n[boot] 2ndLife firmware %s%s\n", FW_VERSION,
                   INVERTER_WRITES ? "" : " (read-only: no writes to the inverter)");
+    state.reset_reason = reset_reason_text();
+    event_log_init(&state.events);
+    event_log("boot: reset %s, fw %s", state.reset_reason, FW_VERSION);
 
     const size_t loaded = params_load(state.params);
     Serial.printf("[params] %u values loaded from flash, the rest are defaults\n",
@@ -182,6 +210,19 @@ void loop() {
 
     // 1. CAN: drain the controller, without waiting.
     can_poll(start, state.bms);
+    if (can_stats().frames != can_frames_seen) {
+        can_frames_seen = can_stats().frames;
+        can_silence_logged = false;
+    }
+    if (can_stats().reinits != state.can_reinits) {
+        state.can_reinits = can_stats().reinits;
+        if (!can_silence_logged) {
+            can_silence_logged = true;
+            event_log("can: no frames for 10 s, MCP2515 reconfigured, %s "
+                      "(retried every 10 s while silent)",
+                      can_stats().ready ? "ready" : "NOT ANSWERING");
+        }
+    }
 
     // 2. Control, once per second: fans now, inverter writes through the
     // Modbus pass.
@@ -190,6 +231,10 @@ void loop() {
         control_tick(state, start);
         inverter_writes_update(writes, state);
         digitalWrite(pins::FAN_RELAY, state.control.outputs.fans_on ? HIGH : LOW);
+        const EventSnapshot snapshot = event_snapshot();
+        if (have_snapshot) events_detect(last_snapshot, snapshot, event_log_text);
+        last_snapshot = snapshot;
+        have_snapshot = true;
     }
 
     // 3. Modbus: at most one transaction, and none in a pass that tries to
