@@ -126,6 +126,9 @@ TS, SERVER, SHARED, CLIENT = "TS_LATEST", "SERVER_SCOPE", "SHARED_SCOPE", "CLIEN
 # A step longer than ENERGY_GAP_MS (ESP32 off or offline) adds nothing, so a
 # gap does not count the last power over the whole gap; neither does a message
 # without one of the two powers (the latest values must share a timestamp).
+#
+# Every constant is written as a double (0.0, 2.0): with an integer 0, TBEL
+# resolves Math.max(double, int) as integers and truncates 0.24 to 0.
 ENERGY_GAP_MS = 40000      # more than two telemetry periods (15 s)
 ENERGY_WINDOW_MS = 120000  # rolling window: enough to hold the previous message
 _STEP_H = 15 / 3600.0      # a 15 s step in hours, for the test cases
@@ -149,10 +152,10 @@ if (dt <= 0 || dt > %d) {
     return [];
 }
 var h = dt / 3600000.0;
-var evse = (Math.max(g0.value + v0.value, 0) + Math.max(g1.value + v1.value, 0)) / 2 * h;
-var grid = (Math.max(g0.value, 0) + Math.max(g1.value, 0)) / 2 * h;
-var charge = (Math.max(-v0.value, 0) + Math.max(-v1.value, 0)) / 2 * h;
-var discharge = (Math.max(v0.value, 0) + Math.max(v1.value, 0)) / 2 * h;
+var evse = (Math.max(g0.value + v0.value, 0.0) + Math.max(g1.value + v1.value, 0.0)) / 2.0 * h;
+var grid = (Math.max(g0.value, 0.0) + Math.max(g1.value, 0.0)) / 2.0 * h;
+var charge = (Math.max(-v0.value, 0.0) + Math.max(-v1.value, 0.0)) / 2.0 * h;
+var discharge = (Math.max(v0.value, 0.0) + Math.max(v1.value, 0.0)) / 2.0 * h;
 return [{"ts": g1.ts, "values": {
     "energy_evse_step_kwh": evse,
     "energy_grid_step_kwh": grid,
