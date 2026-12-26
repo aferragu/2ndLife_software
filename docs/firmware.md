@@ -24,7 +24,7 @@ Cada vuelta del `loop()` hace, en este orden:
 | 3. Modbus | **Una sola** transacción con el inversor o con la alarma de gas, la siguiente de la agenda (sección 3) | Sí: hasta el timeout de ModbusMaster (2 s) si el equipo no responde |
 | 4. DHT | Si pasaron 3 s: lectura | Poco (decenas de ms) |
 | 5. Red | `mqtt.loop()`; si toca, publicar telemetría o atributos cambiados; si no hay conexión y toca, un intento de reconexión | Acotado: ver abajo |
-| 6. Pantalla | Nada en el firmware de campo; en la rama `firmware/pantalla`, si pasó 1 s, redibujar solo lo que cambió | Poco |
+| 6. Pantalla | Cada 1 s arma la página; en cada vuelta dibuja como mucho una línea que cambió | Poco (unos ms por línea) |
 
 **Una sola espera por vuelta.** En una vuelta en la que se intenta reconectar MQTT no se hace la transacción Modbus (paso 3), y viceversa. Así las dos esperas posibles nunca se suman.
 
@@ -117,6 +117,7 @@ src/
     control.*           Ciclo de control: estado → entradas, máquinas, resolvedor; RPC de rearme
     events.*            Eventos para ThingsBoard: cola y detección de cambios (puro)
     event_log.*         Imprime y encola los eventos; causa del último reset
+    display_pages.*     Estado → páginas de la pantalla (texto y color de cada línea)
   logic/                Código puro, probado en la PC
     bms_parser.*        Frames CAN → datos del BMS
     inverter_parser.*   Registros → datos del inversor
@@ -134,7 +135,7 @@ src/
     modbus_io.*         Lecturas y escrituras con ModbusMaster, un bus por equipo
     dht_io.*
     relays.*
-    display.*           Pantalla TFT
+    display.*           Pantalla TFT: dibuja las líneas que cambiaron
   net/
     mqtt_client.*       WiFi, MQTT, publicación, mensajes entrantes y RPC
     dns_async.*         Resolución del nombre del servidor sin trabar el lazo
@@ -181,7 +182,21 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 
 **Relés.** Solo los maneja el control. El relé de placas calefactoras no se configura (sección 9).
 
-**Pantalla.** En espera: el firmware de campo no la inicializa (plan, sección 13). En la rama `firmware/pantalla` se redibuja cada 1 s y solo lo que cambió, para no ocupar el lazo. Contenido *a definir* (por ejemplo: estado de red, SOC, potencias, protección activa). El MCP2515 y la pantalla comparten el bus SPI con distinto CS; como los usa el mismo lazo, nunca acceden a la vez.
+**Pantalla.** Páginas de 10 líneas de 26 caracteres, una por subsistema, que rotan cada 5 s:
+
+| Página | Contenido |
+| --- | --- |
+| 1. Resumen | Red (en red, isla), SOC y estado de la batería, potencias de red, inversor y cargador (estimada: `grid_p_kw + inv_p_kw`), WiFi, nube, modo seguro, uptime y una línea de estado con las protecciones o avisos activos |
+| 2. Batería | SOC y SOH, tensión, corriente y estado, celdas (tensión y temperatura, mínima y máxima), límites de carga y descarga del BMS, bloqueos y códigos de falla, alarma y protección |
+| 3. Inversor | Estado (en marcha, standby, falla, alarma), isla o red, potencia AC, lado DC, y lo que se le pide: objetivo de red (353), límites de carga (764) y descarga (763), encendido (650/651) |
+| 4. Red y cargador | Límite vigente y de dónde sale (normal: `grid_import_kw`; modo seguro: `safe_ongrid_kw`; isla: `safe_offgrid_kw`), importación real, cargador estimado, tensión y corriente por fase, frecuencia |
+| 5. Térmica y gas | Gabinete (DHT), celda más caliente, temperatura de control, estado térmico, ventiladores, umbrales, y el detector de gas |
+
+Con una protección que apaga el inversor activa (temperatura crítica, gas, SOC mínimo en isla), la rotación se detiene en una página de alerta en rojo: qué protección es y cómo se libera. Las que limitan o avisan se muestran en la línea de estado del resumen, sin cortar la rotación.
+
+`app/display_pages` arma el texto y el color de cada línea a partir del estado (código puro, con pruebas en la PC); `drivers/display` solo dibuja. Cada 1 s se arma la página que toca, y en cada vuelta del lazo se dibuja como mucho una línea que haya cambiado (unos ms): un cambio de página se completa en 10 vueltas, sin trabar el lazo. Cada línea se escribe con su color de fondo y completa con espacios, así no parpadea ni deja restos.
+
+La pantalla tiene su propio bus SPI (HSPI, pines 32 y 13), separado del MCP2515 (VSPI): hardware_connection.md, sección 4.4.
 
 ## 8. Red
 
@@ -203,21 +218,22 @@ El cableado completo, con el dibujo de la placa, está en [hardware_connection.m
 | RS485 inversor TX / RX / DE-RE | 17 / 16 / 4 | Sin cambios | |
 | RS485 gas TX / RX / DE-RE | 27 / 26 / 25 | Sin cambios | |
 | CAN CS / INT | 15 / 22 | Sin cambios | GPIO 15 es pin de *strapping*; *verificar* que el módulo no afecte el arranque |
-| SPI (CAN y pantalla) SCK / MISO / MOSI | 18 / 19 / 23 | Sin cambios | |
+| SPI del CAN (VSPI) SCK / MISO / MOSI | 18 / 19 / 23 | Sin cambios | Antes compartido con la pantalla |
 | DHT | 33 | Sin cambios | |
 | Relé ventiladores | 14 | Sin cambios | Puede dar un pulso al arrancar; aceptable |
 | Relé placas | 12 | Desconectar | Pin de *strapping*: si queda en alto al arrancar, el ESP32 no bootea. Sin heating por ahora |
 | LED | 2 | Sin cambios | Es el LED de la placa |
 | Pantalla CS | 5 | Sin cambios | |
 | Pantalla DC | 2 | **21** | Chocaba con el LED |
-| Pantalla RST | 4 | **32**, o a 3,3 V | Chocaba con el DE-RE del inversor: cada respuesta Modbus reseteaba la pantalla |
+| Pantalla RST | 4 | **3,3 V** | Chocaba con el DE-RE del inversor: cada respuesta Modbus reseteaba la pantalla. El firmware la resetea por comando |
+| Pantalla SCK / MOSI | 18 / 23 | **32 / 13**, bus SPI propio (HSPI) | No compartir el cableado del CAN |
 
-Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*. Conectar el reset a 3,3 V también funciona: la librería de Adafruit acepta trabajar sin pin de reset.
+Los pines propuestos (13, 21 y 32) están libres hoy; *a confirmar con el cableado*.
 
 ## 10. Arranque y watchdog
 
 1. Cargar parámetros de flash.
-2. Inicializar drivers.
+2. Inicializar drivers y pantalla.
 3. Entrar al lazo. La máquina A empieza en ARRANQUE (modo seguro), así que el ESP32 nunca opera con valores sin validar.
 4. Cuando el inversor responde por primera vez, la agenda escribe la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
 5. Cuando llegan los atributos de ThingsBoard, la máquina A pasa a CONECTADO.
@@ -261,7 +277,7 @@ Cada etapa es un PR que se puede probar por sí mismo.
 | **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; el control calcula y muestra las salidas del inversor sin escribirlas; los ventiladores ya siguen al resolvedor | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
 | **5. Control activo** | Escrituras al inversor (tabla de escrituras, configuración), entorno `esp32_readonly`; reglas, alarmas y dashboards de ThingsBoard (thingsboard.md) | Las verificaciones de equipo (lista abajo) están hechas, y las reglas y alarmas responden a los atributos del ESP32 |
 | **6. OTA** | Actualización del firmware desde ThingsBoard (paquete OTA del perfil, descarga por MQTT, checksum, la otra partición y reinicio), con rollback si la versión nueva no llega a conectarse | Se actualiza un ESP32 en el sitio sin tocarlo, y una versión que no conecta vuelve sola a la anterior |
-| **Pantalla (en espera)** | Páginas de la pantalla en su propio bus SPI, en la rama `firmware/pantalla`. Con todo visible en ThingsBoard, queda como opcional: el firmware de campo no inicializa la pantalla | Muestra el estado sin afectar el lazo |
+| **Pantalla (opcional)** | Páginas de la pantalla (sección 7), en su propio bus SPI. Está en esta rama (`firmware/pantalla`), fuera del firmware de campo | Muestra el estado sin afectar el lazo |
 
 **Verificaciones de equipo (etapa 5)**, tomadas de los puntos *a verificar* de los demás documentos:
 
