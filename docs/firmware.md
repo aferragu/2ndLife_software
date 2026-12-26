@@ -24,7 +24,7 @@ Cada vuelta del `loop()` hace, en este orden:
 | 3. Modbus | **Una sola** transacción con el inversor o con la alarma de gas, la siguiente de la agenda (sección 3) | Sí: hasta el timeout de ModbusMaster (2 s) si el equipo no responde |
 | 4. DHT | Si pasaron 3 s: lectura | Poco (decenas de ms) |
 | 5. Red | `mqtt.loop()`; si toca, publicar telemetría o atributos cambiados; si no hay conexión y toca, un intento de reconexión | Acotado: ver abajo |
-| 6. Pantalla | Si pasó 1 s: redibujar solo lo que cambió | Poco |
+| 6. Pantalla | Nada en el firmware de campo; en la rama `firmware/pantalla`, si pasó 1 s, redibujar solo lo que cambió | Poco |
 
 **Una sola espera por vuelta.** En una vuelta en la que se intenta reconectar MQTT no se hace la transacción Modbus (paso 3), y viceversa. Así las dos esperas posibles nunca se suman.
 
@@ -181,7 +181,7 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 
 **Relés.** Solo los maneja el control. El relé de placas calefactoras no se configura (sección 9).
 
-**Pantalla.** Se redibuja cada 1 s y solo lo que cambió, para no ocupar el lazo. Contenido *a definir* (por ejemplo: estado de red, SOC, potencias, protección activa). El MCP2515 y la pantalla comparten el bus SPI con distinto CS; como los usa el mismo lazo, nunca acceden a la vez.
+**Pantalla.** En espera: el firmware de campo no la inicializa (plan, sección 13). En la rama `firmware/pantalla` se redibuja cada 1 s y solo lo que cambió, para no ocupar el lazo. Contenido *a definir* (por ejemplo: estado de red, SOC, potencias, protección activa). El MCP2515 y la pantalla comparten el bus SPI con distinto CS; como los usa el mismo lazo, nunca acceden a la vez.
 
 ## 8. Red
 
@@ -217,7 +217,7 @@ Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*.
 ## 10. Arranque y watchdog
 
 1. Cargar parámetros de flash.
-2. Inicializar drivers y pantalla.
+2. Inicializar drivers.
 3. Entrar al lazo. La máquina A empieza en ARRANQUE (modo seguro), así que el ESP32 nunca opera con valores sin validar.
 4. Cuando el inversor responde por primera vez, la agenda escribe la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
 5. Cuando llegan los atributos de ThingsBoard, la máquina A pasa a CONECTADO.

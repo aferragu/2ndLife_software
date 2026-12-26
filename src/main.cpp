@@ -25,7 +25,6 @@
 #include "app/state.h"
 #include "drivers/can_mcp2515.h"
 #include "drivers/dht_io.h"
-#include "drivers/display.h"
 #include "drivers/modbus_io.h"
 #include "net/mqtt_client.h"
 #include "pins.h"
@@ -193,7 +192,6 @@ void setup() {
                   (unsigned)loaded);
 
     SPI.begin(pins::SPI_SCK, pins::SPI_MISO, pins::SPI_MOSI);
-    display_init();
     const bool can_ok = can_init(millis());
     Serial.printf("[can] MCP2515 %s\n", can_ok ? "ready" : "NOT ANSWERING");
     modbus_init();
@@ -281,7 +279,7 @@ void loop() {
     // 5. Network
     net_loop(millis());
 
-    // 6. Display: stage 7.
+    // 6. Display: not in the field firmware (branch firmware/pantalla).
 
     const uint32_t now = millis();
     if (now - last_report_ms >= REPORT_PERIOD_MS) {
