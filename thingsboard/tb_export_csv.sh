@@ -7,6 +7,9 @@
 #   FROM, TO   local time of Montevideo, "2026-12-25 14:30" or "2026-12-25 14:30:15"
 #   KEY ...    keys to export; without them, every telemetry key of the device
 #
+# ThingsBoard returns at most 50000 values per key (its query limit): at
+# 15 s that is more than 8 days, enough for an event.
+#
 # Rows come from different messages (inverter, BMS, events...), so each row
 # has only the keys of the messages with that timestamp.
 set -euo pipefail
@@ -47,7 +50,7 @@ else
 fi
 [ -n "$KEYS" ] || die "el dispositivo no tiene telemetría"
 
-DATA=$(tb_api GET "/api/plugins/telemetry/DEVICE/$DEV/values/timeseries?keys=$KEYS&startTs=$START_MS&endTs=$END_MS&limit=100000&agg=NONE&orderBy=ASC&useStrictDataTypes=false")
+DATA=$(tb_api GET "/api/plugins/telemetry/DEVICE/$DEV/values/timeseries?keys=$KEYS&startTs=$START_MS&endTs=$END_MS&limit=50000&agg=NONE&orderBy=ASC&useStrictDataTypes=false")
 
 printf '%s' "$DATA" | python3 -c '
 import csv, json, sys
