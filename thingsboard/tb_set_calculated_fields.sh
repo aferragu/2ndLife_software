@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Loads the calculated fields of docs/thingsboard.md (R3, the charger
 # limit; R5, the charge current ramp; the charger power, the energies per
-# hour and the energy counters) for the device profile of a 2ndLife device. They are defined in
+# hour and the energy per step) for the device profile of a 2ndLife device. They are defined in
 # calculated_fields.py.
 #
 # First it runs every script test case on ThingsBoard's own TBEL engine
