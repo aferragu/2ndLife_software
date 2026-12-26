@@ -251,7 +251,7 @@ Cada 10 s el monitor muestra un bloque. Las líneas del control son estas:
 Sin `grid_import_kw` en el dispositivo:
 
 - [ ] `cloud STARTUP (safe mode 1)` aunque MQTT esté conectado.
-- [ ] `353 = -35.0 kW` (`safe_ongrid_kw`).
+- [ ] `353 = -37.0 kW` (`safe_ongrid_kw`).
 - [ ] En ThingsBoard, `sys_safe_mode = true`.
 
 Agregar el atributo compartido `grid_import_kw` = 40 (Integer o Double). En el ciclo siguiente:
@@ -274,7 +274,7 @@ Con el BMS válido (`bms invalid 0`):
 Apagar el WiFi (o el router) con el ESP32 andando:
 
 - [ ] Durante los primeros 30 s (`cloud_timeout_ms`) sigue `CONNECTED`.
-- [ ] Pasados los 30 s: `cloud NO_CLOUD (safe mode 1)` y `353 = -35.0 kW`.
+- [ ] Pasados los 30 s: `cloud NO_CLOUD (safe mode 1)` y `353 = -37.0 kW`.
 - [ ] Las demás líneas se siguen actualizando: el lazo no se traba.
 
 Volver a prender el WiFi:
@@ -411,7 +411,7 @@ Si la batería está llena (SOC 99 %), el BMS puede no aceptar carga: anotarlo y
 
 ## F5. Modo seguro
 
-- [ ] Apagar el WiFi más de 30 s: `cloud NO_CLOUD`, y el setpoint pasa a **−35 kW** (`safe_ongrid_kw`). El inversor sigue funcionando.
+- [ ] Apagar el WiFi más de 30 s: `cloud NO_CLOUD`, y el setpoint pasa a **−37 kW** (`safe_ongrid_kw`). El inversor sigue funcionando.
 - [ ] Volver a prender el WiFi: al llegar los atributos, el setpoint vuelve a −40 kW.
 
 ## F6. Apagado por protección y rearme
@@ -477,12 +477,14 @@ Con el firmware final y el cargador definitivo funcionando:
 - **F5, modo seguro**, con los valores finales de `safe_ongrid_kw` y `safe_offgrid_kw` (revisar el valor guardado en la placa, que en el banco había quedado en 30).
 - **F6, temperatura crítica:** apagado real, latch y rearme por RPC.
 - **F7, pérdida del BMS** con la batería cargando: la carga tiene que cortarse.
-- **F8, ESP32 desenchufado:** con "power off" (339 = 1) el inversor deja la batería, y la red sigue llegando al cargador por su bypass interno (STS; registros 655 y 767 de la tabla V2.0). Es el diseño buscado: el cargador sigue andando si falla la placa, a menor potencia. Verificar que en ese caso el límite le llegue al cargador: ThingsBoard ve el dispositivo inactivo, R1 pasa a SAFE, R3 calcula 35 kW y R4 se lo manda a EveMove.
+- **F8, ESP32 desenchufado:** con "power off" (339 = 1) el inversor deja la batería, y la red sigue llegando al cargador por su bypass interno (STS; registros 655 y 767 de la tabla V2.0). Es el diseño buscado: el cargador sigue andando si falla la placa, a menor potencia. Verificar que en ese caso el límite le llegue al cargador: ThingsBoard ve el dispositivo inactivo, R1 pasa a SAFE, R3 calcula `safe_ongrid_kw` (37 kW) y R4 se lo manda a EveMove.
 - **F9, inversor caído:** desconectar el RS485 con todo andando.
 - **F10:** apagar y prender el inversor con el ESP32 andando, para ver que la configuración persiste.
 - **F11, isla:** cortar la red con el sistema andando y volverla; tiempos de conmutación, y qué pasa con la tensión si el cargador no baja la potencia a tiempo.
 - **Relé de los ventiladores:** alejarlo de la placa, o separar su alimentación, si vuelven los reinicios al conmutar.
+- **Temperatura con el inversor sin control:** con un auto cargando a la mayor potencia posible, desconectar el cable Modbus del módulo del inversor (el ESP32 sigue andando). Ver que `inv_comm_ok` pase a `false` y que `evse_limit_kw` baje al valor seguro, `safe_ongrid_kw` (R3), y seguir la temperatura del gabinete por la telemetría durante 30 a 60 min, comparada con la operación normal. Para el peor caso (placa caída: solo los ventiladores del inversor), con los ventiladores del gabinete apagados, subiendo `cool_on_c`; volver los umbrales al terminar. Si no sube de forma relevante, el relé normal cerrado de los ventiladores (hardware_connection.md, 4.6) no hace falta.
 - **Detector de gas** respondiendo, y los puntos de gas de la parte 2.
-- **Inversor apagado sin protección activa:** el 23/12, con el cargador tomando 40 kW de la red y la batería al 100 % sin aportar, el inversor quedó apagado (`inv_running` = false, `inv_fault` = 1, el display sin alarmas) aunque el firmware escribe 650 = 1 en cada ciclo (`inv_shutdown` = false). Sospecha: el modo de bajo consumo del registro 757 (*Grid-connected low power sleep enable*), que duerme al inversor cuando la potencia pedida es 0. Confirmar con Sebastián o el proveedor si está habilitado y cómo se despierta; si es eso, escribir 757 = 0 en la configuración que manda el firmware. Leer también los registros 50–55 (detalle de fallas) cuando `inv_fault` esté en 1, para verlo en ThingsBoard. Con el cargador a 60 kW no debería pasar mientras haya auto por encima de `grid_import_kw`, pero con el cargador en reposo y la potencia pedida en 0 sí: verificar que el inversor despierte cuando llega un auto.
-- **Offset de corriente del BMS:** en reposo, con SOC 100 % y el inversor quieto (`inv_p_kw` ≈ 0), `bms_current_a` marca −2,2 A fijos, y `bat_state` queda en DESCARGANDO. En el banco, cargando, el BMS marcaba ~2 A menos que el inversor. Revisar el ajuste de cero en la configuración del BMS; si no se puede corregir, subir `bat_idle_current_a` a 3 A (eso no corrige `bms_current_a`).
-- **API de EveMove:** el 15/12 dio la alarma *EveMove API Write Fail*. Con el cargador nuevo (OCPP y perfiles de carga andando), verificar que R4 escriba `maxPowerKw` sin errores y que el cargador lo respete, también en el caso de la F8 (35 kW con la placa caída).
+- **Pasos a isla con la red presente:** el 25/12 (22:47) y otra vez en 24 h, el inversor pasó a isla durante ~30 s con tensión y frecuencia de red normales en las muestras: la corriente de red cayó a ~1 A y la batería tomó el cargador sin corte. Probablemente un hueco de tensión de milisegundos más el tiempo de reconexión (reg. 786). Con este firmware, el evento `inverter 50=...` dice qué protección actuó, y los atributos `inv_grid_reconnect_s`, `inv_island_detection`, `inv_fvrt` e `inv_reconnect_*` muestran la configuración. Si la causa es un hueco corto y `inv_fvrt` está apagado, consultar con el proveedor si conviene habilitarlo.
+- **Inversor apagado sin protección activa:** el 23/12, con el cargador tomando 40 kW de la red y la batería al 100 % sin aportar, el inversor quedó apagado (`inv_running` = false, `inv_fault` = 1, el display sin alarmas) aunque el firmware escribe 650 = 1 en cada ciclo (`inv_shutdown` = false). Sospecha: el modo de bajo consumo del registro 757 (*Grid-connected low power sleep enable*), que duerme al inversor cuando la potencia pedida es 0. Confirmar con Sebastián o el proveedor si está habilitado y cómo se despierta; si es eso, escribir 757 = 0 en la configuración que manda el firmware. Cuando `inv_fault` pasa a 1, el firmware lee los registros 50–55 y los publica como evento (`inverter 50=...`). Con el cargador a 60 kW no debería pasar mientras haya auto por encima de `grid_import_kw`, pero con el cargador en reposo y la potencia pedida en 0 sí: verificar que el inversor despierte cuando llega un auto.
+- **API de EveMove:** el 15/12 dio la alarma *EveMove API Write Fail*. Con el cargador nuevo (OCPP y perfiles de carga andando) y la API de EveMove levantada de nuevo, actualizar `evemove_api_url`, `evemove_charge_box_id` y `evemove_charge_box_token` (atributos de servidor del dispositivo) si cambiaron o vencieron, y verificar que R4 escriba `maxPowerKw` sin errores y que el cargador lo respete, también en el caso de la F8 (35 kW con la placa caída).
+- **EveMove lee el proxy con un ID viejo:** el 24/12 el cargador acepta los POST de `maxPowerKw`, pero a los 4 min vuelve a 37 kW. EveMove consulta el proxy periódicamente, y como todavía tiene un ID de proxy viejo la consulta falla y vuelve a su valor por defecto. Pendiente de su lado. Su valor por defecto, 37 kW, es el valor seguro: la red banca 40 kW, y con el cargador limitado a 40 kW consume 41–42 kW, porque el límite es la potencia que se le ofrece al auto. Llevar el atributo compartido `safe_ongrid_kw` a 37 en ThingsBoard (el default del firmware ya es 37).

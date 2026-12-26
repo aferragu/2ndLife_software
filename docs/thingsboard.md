@@ -55,7 +55,8 @@ En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard co
   Pisa las keys que ya existen y deja las demás. Al final avisa si el device tiene atributos compartidos que el firmware no usa, como nombres viejos o errores de tipeo.
 - **`tb_clear_device.sh [--all] DEVICE_ID`** deja el device vacío: borra los atributos de cliente, los compartidos y toda la telemetría, con su historial. Los atributos de cliente no se pueden borrar desde la interfaz, solo por la API. Los de servidor se conservan, porque tienen los parámetros de las reglas y las credenciales de EveMove; con `--all` se borran también. Los que mantiene ThingsBoard (`active`, `lastActivityTime`, …) no se tocan nunca. Antes de borrar muestra qué va a borrar y pide escribir el nombre del device.
 - **`tb_set_alarms.sh [--dry-run] DEVICE_ID`** carga las reglas de alarma de R7 para el perfil del device, definidas en `alarms.py`. Son reglas del sistema de alarmas de ThingsBoard 4.3 (*Alarms → Alarm rules*), que se guardan con `POST /api/alarm/rule`. Si se corre otra vez, actualiza las que ya existen en vez de duplicarlas. Las reglas de alarma viejas del perfil (*Old* en la interfaz) no las toca. Con `--dry-run` deja en `thingsboard/.backup/`, que git ignora, lo que enviaría, sin enviarlo. Si el device está en el perfil por defecto, no hace nada.
-- **`tb_set_calculated_fields.sh [--test-only] DEVICE_ID`** carga los campos calculados del perfil (R3, R5, la potencia del cargador y las energías por hora), definidos en `calculated_fields.py`. Antes de guardar, corre los casos de prueba de cada script en el motor TBEL del propio ThingsBoard (`POST /api/calculatedField/testScript`) y, si alguno no da lo esperado, no guarda nada. Si se corre otra vez, actualiza los campos que ya existen. Con `--test-only` solo corre las pruebas.
+- **`tb_set_calculated_fields.sh [--test-only] DEVICE_ID`** carga los campos calculados del perfil (R3, R5, la potencia del cargador, las energías por hora y la energía por tramo), definidos en `calculated_fields.py`. Antes de guardar, corre los casos de prueba de cada script en el motor TBEL del propio ThingsBoard (`POST /api/calculatedField/testScript`) y, si alguno no da lo esperado, no guarda nada. Si se corre otra vez, actualiza los campos que ya existen. Con `--test-only` solo corre las pruebas.
+- **`tb_export_csv.sh DEVICE_ID "DESDE" "HASTA" [KEY ...]`** exporta a CSV la telemetría de un intervalo, con las horas en hora de Montevideo (`"2026-12-25 14:30"`): una fila por marca de tiempo y una columna por key, sin agregar. Sin keys, exporta todas las del dispositivo. Para estudiar un evento, por ejemplo un corte de red, junto con los `sys_event` del intervalo.
 - **`tb_set_dashboards.sh`** carga los dos dashboards de la sección 4 (`dashboard_monitoreo.json`, `dashboard_testing.json`). Si ya existe uno con el mismo título, lo reemplaza conservando su identificador, así los enlaces y permisos siguen andando. También se pueden importar a mano (*Dashboards → + → Import dashboard*).
 - **`params_json.py`** imprime los atributos compartidos del firmware en JSON. Lo usa `tb_init_device.sh`; sirve también para mirar los defaults.
 
@@ -65,18 +66,18 @@ Para dejar un device como nuevo: `tb_clear_device.sh` y después `tb_init_device
 
 Pasos para dejar un sistema funcionando en una cuenta de ThingsBoard vacía (o en una que ya tiene otros dispositivos) con los archivos de la carpeta `thingsboard/` del repositorio. Hace falta ThingsBoard 4.3 o posterior, por las reglas de alarma y los campos calculados, y una computadora con `bash`, `curl` y `python3`. Los pasos con interfaz se hacen con un usuario administrador del tenant.
 
-**1. Perfil del dispositivo.** En *Device profiles*, crear el perfil **`2ndLife EMS`**, transporte por defecto. Todavía sin cadena de reglas. Los dashboards buscan el dispositivo por este nombre (sección 4).
+**1. Perfil del dispositivo.** En *Device profiles*, crear el perfil **`Battery Backed Charger`**, transporte por defecto. Todavía sin cadena de reglas. Los dashboards buscan el dispositivo por este nombre (sección 4).
 
 **2. Cadenas de reglas.** En *Rule chains*, importar en este orden:
 
 1. `rule_chains/2ndlife_evemove_api.json` (R4).
 2. `rule_chains/2ndlife_ems.json` (R1 y el resto de la Root). Al importarla, abrir el nodo *To EveMove API* y volver a elegir como destino la cadena `2ndLife EveMove API`: la exportación la guarda por su identificador interno, que cambia de una cuenta a otra. Guardar.
 
-Después, en el perfil `2ndLife EMS`, elegir `2ndLife EMS` como *Default rule chain*. Ojo con el límite de cadenas del plan (sección 3).
+Después, en el perfil `Battery Backed Charger`, elegir `2ndLife EMS` como *Default rule chain*. Ojo con el límite de cadenas del plan (sección 3).
 
-**3. Dispositivo proxy de EveMove.** En *Devices*, crear **`EVEmove_PowerLimit_Public`** (puede quedar en el perfil por defecto). Su token de acceso es el que se le da a EveMove para leer `maxPowerKw` (R4). No hace falta cargarle nada: la regla escribe `maxPowerKw` en el primer envío.
+**3. Dispositivo proxy de EveMove.** En *Devices*, crear **`2ndLife Proxy`** (puede quedar en el perfil por defecto). Su token de acceso es el que se le da a EveMove para leer `maxPowerKw` (R4). No hace falta cargarle nada: la regla escribe `maxPowerKw` en el primer envío.
 
-**4. Dispositivo del equipo.** En *Devices*, crear el dispositivo con el perfil `2ndLife EMS`. Anotar:
+**4. Dispositivo del equipo.** En *Devices*, crear el dispositivo con el perfil `Battery Backed Charger`. Anotar:
 
 - su **ID** (*Copy device Id*) y el del proxy, para los scripts;
 - su **token de acceso** (*Copy access token*), que va como `TB_ACCESS_TOKEN` en `include/credentials.h` del firmware.
@@ -160,7 +161,7 @@ Las energías de la hora de la prueba se escriben recién cuando la hora cierra 
 **Límite del plan:** la cuenta de ThingsBoard admite pocas cadenas de reglas (unas 3, *a confirmar*). Se usan las tres:
 
 - **Root:** la usan los otros dispositivos de la cuenta y no se toca.
-- **`2ndLife EMS`:** la cadena por defecto del perfil `2ndLife EMS`. Es una copia de la Root (guarda telemetría y atributos) más R1, y manda los mensajes de atributos actualizados a la cadena de EveMove.
+- **`2ndLife EMS`:** la cadena por defecto del perfil `Battery Backed Charger`. Es una copia de la Root (guarda telemetría y atributos) más R1, y manda los mensajes de atributos actualizados a la cadena de EveMove.
 - **`2ndLife EveMove API`:** R4, el envío a EveMove y al proxy. Se llama desde `2ndLife EMS` con un nodo *Rule chain*.
 
 Como no hay lugar para más cadenas, lo que se puede resolver en el perfil del dispositivo va ahí, porque no cuenta como cadena: las alarmas (R7, reglas de alarma) y los cálculos (R3 y R5, campos calculados). En las cadenas quedan solo R1, que sale de un evento de la plataforma, y R4, que necesita el nodo de llamada REST. La cadena anterior de EveMove, `EMS - Oferta de potencia`, se pasó a R4 y se borró.
@@ -188,9 +189,9 @@ Usa la detección de actividad de la plataforma: si pasa `inactivityTimeout` des
 
 El ESP32 hace lo simétrico de su lado: sin ThingsBoard, toma de la red `safe_ongrid_kw` (estados.md, máquina A).
 
-**Demora de detección:** hasta `inactivityTimeout` (60 s) más el intervalo de revisión de la plataforma (60 s), o sea hasta 2 minutos. Durante ese tiempo el cargador sigue con el último límite. El ESP32 entra en modo seguro antes, a los 30 s (`cloud_timeout_ms`), así que en ese intervalo la batería aporta la diferencia entre el límite del cargador y los 35 kW de red.
+**Demora de detección:** hasta `inactivityTimeout` (60 s) más el intervalo de revisión de la plataforma (60 s), o sea hasta 2 minutos. Durante ese tiempo el cargador sigue con el último límite. El ESP32 entra en modo seguro antes, a los 30 s (`cloud_timeout_ms`), así que en ese intervalo la batería aporta la diferencia entre el límite del cargador y los 37 kW de red.
 
-**Corte de red e internet a la vez (decidido: se acepta).** El ESP32 probablemente no llegue a publicar `off_grid = true`, y R3 usaría el límite con red (`safe_ongrid_kw`, 35 kW) en vez del de isla (25 kW). Se acepta así porque el cargador comparte la conexión a internet con el ESP32: sin internet, EveMove tampoco le llega, y el cargador queda con su propio límite sin conexión (R4). La batería la protege igual el límite local de descarga del ESP32 en isla (arquitectura.md, sección 4.2), que no depende de ThingsBoard.
+**Corte de red e internet a la vez (decidido: se acepta).** El ESP32 probablemente no llegue a publicar `off_grid = true`, y R3 usaría el límite con red (`safe_ongrid_kw`, 37 kW) en vez del de isla (25 kW). Se acepta así porque el cargador comparte la conexión a internet con el ESP32: sin internet, EveMove tampoco le llega, y el cargador queda con su propio límite sin conexión (R4). La batería la protege igual el límite local de descarga del ESP32 en isla (arquitectura.md, sección 4.2), que no depende de ThingsBoard.
 
 ### R3 — Límite del cargador
 
@@ -202,8 +203,9 @@ ThingsBoard lo recalcula cada vez que cambia alguna de sus entradas, sin que nad
 
 | Condición | `evse_limit_kw` | Por qué |
 | --- | --- | --- |
-| `inv_shutdown = true` | 0 | El ESP32 apagó el inversor por una protección (gas, temperatura crítica o SOC bajo en isla). El cargador no tiene bypass y se queda sin alimentación; el límite en 0 lo hace explícito. Gas y temperatura crítica quedan con latch hasta el rearme manual (`reset_protection`) y disparan su alarma (R7) |
-| `evse_mode` distinto de `NORMAL` | `safe_offgrid_kw` si el último `off_grid` fue `true`; si no, `safe_ongrid_kw` | El ESP32 está perdido (R1) o todavía no se vio nunca. ThingsBoard no sabe cuánto puede dar la batería, así que pide el valor seguro, el mismo que aplica el ESP32 de su lado |
+| `inv_shutdown = true` | 0 | El ESP32 apagó el inversor por una protección (gas, temperatura crítica o SOC bajo en isla). Con el inversor apagado, la red sigue llegando al cargador por el bypass interno del inversor; el límite en 0 hace que el cargador también se detenga. Gas y temperatura crítica quedan con latch hasta el rearme manual (`reset_protection`) y disparan su alarma (R7) |
+| `evse_mode` distinto de `NORMAL` | `safe_offgrid_kw` si el último `off_grid` fue `true`; si no, `safe_ongrid_kw` | El ESP32 está perdido (R1) o todavía no se vio nunca. ThingsBoard no sabe cuánto puede dar la batería, así que pide el valor seguro, el mismo que aplica el ESP32 de su lado (que puede seguir andando sin internet) |
+| `inv_comm_ok = false` | `safe_ongrid_kw`; 0 si el último `off_grid` fue `true` | El ESP32 anda pero no le habla al inversor. A los 10 s (timeout de BMS, 324) el inversor deja de usar la batería y a los 30 s se apaga (339 = 1): el último límite de descarga publicado ya no vale. Con red, el valor seguro por las dudas; en isla no queda de dónde tomar |
 | `off_grid = true` | mín(`safe_offgrid_kw`, batería) | En isla toda la potencia sale de la batería |
 | `prot_temp_high = true` | `grid_import_kw` | Temperatura alta: el cargador toma solo lo que da la red y la batería deja de aportar, lo que reduce su calentamiento |
 | Operación normal | mín(`evse_max_kw`, `grid_import_kw` + batería) | La batería apoya a la red: el cargador puede tomar lo que da la red más lo que la batería puede entregar |
@@ -233,6 +235,7 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95
 | Isla, descarga recortada a 25 kW / 350 V | 71,4 A | 23,7 kW | 23 |
 | Isla sin batería | 0 A | 0 | 0 |
 | ESP32 perdido, con red | — | — | 35 |
+| Inversor sin comunicación, con red | — | — | 35 |
 | ESP32 perdido, último estado isla | — | — | 25 |
 
 **Entradas** (10, el máximo por campo calculado en la configuración por defecto de ThingsBoard). Cada una tiene un valor por defecto para cuando todavía no existe, elegido para que, sin datos del ESP32, el resultado sea el valor seguro:
@@ -241,7 +244,7 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95
 | --- | --- | --- |
 | `evse_mode` | Atributo de servidor (R1) | `SAFE` |
 | `inv_shutdown`, `off_grid`, `prot_temp_high` | Atributos de cliente | `false` |
-| `grid_import_kw`, `safe_ongrid_kw`, `safe_offgrid_kw` | Atributos compartidos | 35, 35, 25 |
+| `grid_import_kw`, `safe_ongrid_kw`, `safe_offgrid_kw` | Atributos compartidos | 37, 37, 25 |
 | `inv_discharge_limit_a`, `bms_voltage_v` | Telemetría | 0 |
 | `evse_max_kw` | Atributo de servidor | 60 |
 
@@ -256,11 +259,11 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95
 El valor llega a EveMove por dos caminos:
 
 - **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el token en el encabezado `X-API-Key`. La URL, el identificador del cargador y el token son atributos de servidor del dispositivo (`evemove_api_url`, `evemove_charge_box_id`, `evemove_charge_box_token`, sección 2.1), no van escritos en la regla: un nodo *Originator attributes* los trae a los metadatos del mensaje, y el nodo REST los toma de ahí (el campo de URL acepta `${clave}` para metadatos y `$[clave]` para datos del mensaje). EveMove no tiene acceso a este dispositivo, así que no los ve.
-- **Dispositivo proxy** `EVEmove_PowerLimit_Public`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
+- **Dispositivo proxy** `2ndLife Proxy`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
 
 **Nodos.** R4 es la cadena `2ndLife EveMove API`. En la cadena `2ndLife EMS`, la salida *Attributes Updated* del *Message Type Switch* va al nodo *To EveMove API*, que le pasa el mensaje. Por ahí entra el aviso de R3: cada vez que cambia `evse_limit_kw`, ThingsBoard manda a la cadena un mensaje de atributos actualizados con el valor nuevo, y en los metadatos el ámbito (`scope`) en que se guardó. También entran otros mensajes de atributos actualizados, por ejemplo cuando se cambia un atributo compartido a mano; el filtro los descarta.
 
-1. **Filtro** (script): `return msg.evse_limit_kw != null && metadata.scope == "SERVER_SCOPE";`. No hace falta preguntar qué dispositivo es: a esta cadena solo llegan mensajes de dispositivos con el perfil `2ndLife EMS`. De acá salen las dos ramas.
+1. **Filtro** (script): `return msg.evse_limit_kw != null && metadata.scope == "SERVER_SCOPE";`. No hace falta preguntar qué dispositivo es: a esta cadena solo llegan mensajes de dispositivos con el perfil `Battery Backed Charger`. De acá salen las dos ramas.
 
 Rama de la API:
 
@@ -277,11 +280,11 @@ Rama del proxy, desde el filtro del paso 1, para que nunca le lleguen las creden
 
 **Debug.** Con el debug activado, ThingsBoard guarda los metadatos del mensaje en los eventos de los nodos, y entre ellos el token. Sirve para probar, pero en producción hay que apagarlo.
 
-**Si EveMove no puede leer el valor** (ThingsBoard caído o sin respuesta), el cargador pasa a modo seguro: `safe_ongrid_kw`, hoy 35 kW, por debajo de `grid_import_kw` (40 kW). Es lo simétrico de R1, que cubre la caída del ESP32 pero no la de ThingsBoard. Ese valor no cubre la isla, que pide 25 kW (`safe_offgrid_kw`): EveMove no sabe si estamos en isla, y si se cae ThingsBoard tampoco puede enterarse. En ese caso acota el daño el límite local de descarga del ESP32 en isla, como en R1.
+**Si EveMove no puede leer el valor** (ThingsBoard caído o sin respuesta), el cargador pasa a modo seguro: `safe_ongrid_kw`, 37 kW, por debajo de `grid_import_kw` (40 kW). Es lo simétrico de R1, que cubre la caída del ESP32 pero no la de ThingsBoard. Ese valor no cubre la isla, que pide 25 kW (`safe_offgrid_kw`): EveMove no sabe si estamos en isla, y si se cae ThingsBoard tampoco puede enterarse. En ese caso acota el daño el límite local de descarga del ESP32 en isla, como en R1.
 
 *A confirmar con EveMove:*
 
-- Que el modo seguro sea 35 kW.
+- Que el modo seguro sea 37 kW (su valor por defecto ya es 37).
 - Cada cuánto consultan el proxy; estiman que poco, se verifica en la prueba.
 - Qué pasa si se corta internet en el sitio. Si el cargador comparte la conexión con el ESP32, EveMove pierde también el cargador, y el límite que aplica es el que el cargador tenga configurado localmente para operar sin conexión. Conviene que ese valor sea también un valor seguro.
 
@@ -357,7 +360,7 @@ Dos dashboards que se usan a la vez, uno al lado del otro, sin repetir contenido
 
 Ninguno edita parámetros: los atributos compartidos y de servidor se cambian a mano en la pestaña de atributos del dispositivo. Ambos se construyen exclusivamente con las keys de [telemetria.md](telemetria.md), de la sección 2.1 y de los campos calculados.
 
-**Sin identificadores.** Los dashboards no llevan el identificador de ningún dispositivo: usan dos alias, *Equipo* (el dispositivo con el perfil `2ndLife EMS`) y *Proxy EveMove* (el dispositivo llamado `EVEmove_PowerLimit_Public`). Se importan tal cual en cualquier cuenta, con `tb_set_dashboards.sh` o a mano. Con más de un equipo en el perfil, el alias *Equipo* toma uno; para ese caso habría que agregar un selector.
+**Sin identificadores.** Los dashboards no llevan el identificador de ningún dispositivo: usan dos alias, *Equipo* (el dispositivo con el perfil `Battery Backed Charger`) y *Proxy EveMove* (el dispositivo llamado `2ndLife Proxy`). Se importan tal cual en cualquier cuenta, con `tb_set_dashboards.sh` o a mano. Con más de un equipo en el perfil, el alias *Equipo* toma uno; para ese caso habría que agregar un selector.
 
 **Origen.** La primera versión se generó a partir del dashboard del firmware v1 (los widgets que tenía, con las keys de telemetria.md, sección 8) y de la configuración por defecto que trae ThingsBoard para la tabla de alarmas y el botón de comando. De ahora en más, el archivo es la exportación: después de cambiar un dashboard en ThingsBoard, se exporta y se reemplaza el archivo.
 
@@ -403,10 +406,11 @@ El rearme va en este dashboard porque es una acción de la operación normal: de
 
 ### 4.3 Energía
 
-Dos campos calculados del perfil del dispositivo, sin script, cargados con `tb_set_calculated_fields.sh` (sección 2.3):
+Tres campos calculados del perfil del dispositivo, cargados con `tb_set_calculated_fields.sh` (sección 2.3):
 
 1. **Potencia del cargador** (campo *simple*, una fórmula): `evse_p_kw = grid_p_kw + inv_p_kw`. El cargador es el único consumo del sitio y no se mide; lo que consume es lo que da la red más lo que da el inversor, con los signos de telemetria.md, sección 1 (red positiva al importar, inversor positivo al entregar). Se guarda como telemetría con cada mensaje del inversor, que trae las dos keys juntas.
 2. **Energías por hora** (*Time series data aggregation*): el promedio de cada potencia en cada hora, con el huso horario de Montevideo. Acepta datos que lleguen hasta 60 s después de cerrar la hora.
+3. **Energía por tramo** (script): la energía de cada tramo entre dos mensajes del inversor, cada 15 s, que el dashboard suma en cualquier período.
 
 | Key | Cálculo por hora | Para qué sirve |
 | --- | --- | --- |
@@ -420,10 +424,28 @@ El promedio de la potencia en kW durante una hora es la energía de esa hora en 
 
 Es para monitoreo, no para facturación, que se hace por otro lado. Si el ESP32 deja de publicar durante una hora, el promedio usa solo los datos que llegaron y el valor de esa hora puede quedar desviado.
 
+Cada valor por hora se guarda con la hora en que empieza el intervalo, y recién cuando la hora cierra. Una tarjeta que suma estas keys en la última hora no encuentra datos (N/A), y la de "hoy" muestra el total hasta la última hora cerrada.
+
+**Energía por tramo.** Para un valor en vivo, el campo *Energía por tramo* calcula, con cada mensaje del inversor, la energía del tramo desde el mensaje anterior, por trapecios: el promedio de la potencia al principio y al final del tramo por su duración.
+
+| Key | Potencia que integra | Para qué sirve |
+| --- | --- | --- |
+| `energy_evse_step_kwh` | `grid_p_kw + inv_p_kw`, si es positiva | Energía entregada al cargador |
+| `energy_grid_step_kwh` | `grid_p_kw`, si es positiva | Energía importada de la red |
+| `energy_bat_charge_step_kwh` | `−inv_p_kw`, si `inv_p_kw` es negativa | Energía que entró al inversor para cargar la batería (lado de alterna, con las pérdidas del inversor) |
+| `energy_bat_discharge_step_kwh` | `inv_p_kw`, si es positiva | Energía que entregó la batería (lado de alterna) |
+
+- La energía de un período es la **suma** de los tramos del período: en el dashboard, agregación SUM con la ventana que se quiera (hoy, el mes, desde una fecha). No hay contador que poner en 0: el "desde cuándo" es la ventana.
+- El mensaje anterior sale de un argumento *rolling* con los dos últimos valores de cada potencia (ventana de 2 min). El campo no lee su propia salida: ThingsBoard no actualiza los argumentos de un campo con lo que el propio campo escribe (se vio con el debug: un primer diseño con totales que se leían a sí mismos quedaba fijo en 0).
+- Un tramo de más de 40 s (más de dos períodos de telemetría: ESP32 apagado o sin conexión) no se cuenta, para no atribuir la última potencia a todo el hueco. Tampoco un mensaje que traiga solo una de las dos potencias.
+- Los valores se redondean a 9 decimales. ThingsBoard guarda como texto un número con más de 16 decimales, y las agregaciones (SUM, COUNT) ignoran el texto: sin redondear, una tarjeta sumaba solo una parte de los tramos.
+
 ## 5. Pendientes
 
 - Eficiencia del inversor en R3 (0,95, fija en el script), con Sebastián.
-- Alias de los dashboards: el perfil del dispositivo y el proxy tienen en ThingsBoard otros nombres que `2ndLife EMS` y `EVEmove_PowerLimit_Public`. Unificar los nombres (en ThingsBoard o en los alias de los JSON).
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
-- Con EveMove (R4): modo seguro de 35 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
+- Con EveMove (R4): modo seguro de 37 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
+- **R3 con el inversor apagado:** si el inversor responde por Modbus pero no está andando (`inv_running` = false, por ejemplo dormido), R3 igual suma la batería al límite y le promete al cargador potencia que no hay. Tratar `inv_running` = false como la pérdida de comunicación (`safe_ongrid_kw`, 0 en isla).
+- **Energía por tramo:** al cargarlo, borrar a mano el campo viejo *Energías acumuladas* (el script no borra campos) y verificar con el debug que salga un tramo por mensaje del inversor, con valores coherentes con la potencia.
+- **R5 al final de la carga.** El 23/12, cargando a 25 A cerca del 100 %, la celda más alta pasó un momento de `V2` (4,1 V): la rampa bajó la corriente, la celda se relajó y la corriente volvió a subir (demora del lazo: telemetría cada 15 s más la respuesta del inversor). Si se repite en operación normal: primero bajar `V1` (por ejemplo a 3,95 V); si no alcanza, en el script, subir despacio y bajar de inmediato, e histéresis en `V2`.

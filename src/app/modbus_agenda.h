@@ -22,6 +22,10 @@ enum class ModbusTask : uint8_t {
     InvGrid,       // registers 170-179
     InvGridPower,  // register 192
     InvVersion,    // registers 0-21, once after boot
+    InvFaults,     // registers 50-55, on request: grid lost, fault flag
+    InvGridDelay,  // register 786, once after boot
+    InvGridProtection,  // registers 790-791, once after boot
+    InvReconnectLimits, // registers 890-893, once after boot
 };
 
 struct AgendaTimes {
@@ -56,5 +60,5 @@ ModbusTask agenda_peek(const ModbusAgenda& a);
 
 bool agenda_is_pending(const ModbusAgenda& a, ModbusTask task);
 
-// Raises the flag of a one-off task (InvVersion).
+// Raises the flag of a one-off task (InvVersion, InvFaults, the grid settings).
 void agenda_request(ModbusAgenda& a, ModbusTask task);

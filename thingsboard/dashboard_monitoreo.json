@@ -2463,7 +2463,8 @@
           "targetDevice": {
             "type": "entity",
             "entityAliasId": "ceca9f27-984b-5fe5-85b8-6cf7c26ddb81"
-          }
+          },
+          "datasources": []
         },
         "id": "08e94812-d805-537c-a27e-7bdd799c1ecb",
         "row": 6,
@@ -2573,7 +2574,8 @@
           "targetDevice": {
             "type": "entity",
             "entityAliasId": "ceca9f27-984b-5fe5-85b8-6cf7c26ddb81"
-          }
+          },
+          "datasources": []
         },
         "id": "c966ddcf-b413-5cd9-883c-40850f9fae96",
         "row": 6,
@@ -2636,8 +2638,7 @@
                   "cellStyleFunction": "",
                   "useCellContentFunction": false,
                   "cellContentFunction": ""
-                },
-                "_hash": 0.021092237451093787
+                }
               },
               {
                 "name": "originatorDisplayName",
@@ -2649,8 +2650,7 @@
                   "cellStyleFunction": "",
                   "useCellContentFunction": false,
                   "cellContentFunction": ""
-                },
-                "_hash": 0.2780007688856758
+                }
               },
               {
                 "name": "type",
@@ -2662,8 +2662,7 @@
                   "cellStyleFunction": "",
                   "useCellContentFunction": false,
                   "cellContentFunction": ""
-                },
-                "_hash": 0.7323586880398418
+                }
               },
               {
                 "name": "severity",
@@ -2673,8 +2672,7 @@
                 "settings": {
                   "useCellStyleFunction": false,
                   "useCellContentFunction": false
-                },
-                "_hash": 0.09927019860088193
+                }
               },
               {
                 "name": "status",
@@ -2686,8 +2684,7 @@
                   "cellStyleFunction": "",
                   "useCellContentFunction": false,
                   "cellContentFunction": ""
-                },
-                "_hash": 0.6588418951443418
+                }
               }
             ],
             "entityAliasId": "ceca9f27-984b-5fe5-85b8-6cf7c26ddb81",
@@ -2719,7 +2716,8 @@
             "searchPropagatedAlarms": false,
             "assignedToCurrentUser": false,
             "assigneeId": null
-          }
+          },
+          "datasources": []
         },
         "id": "97c55bd7-655a-5d1c-b44a-ee8cb2c802fb",
         "row": 6,
@@ -2759,40 +2757,11 @@
           "color": "rgba(0, 0, 0, 0.87)",
           "padding": "0px",
           "settings": {
-            "maxValue": 60,
-            "minValue": -60,
+            "gaugeType": "arc",
             "donutStartAngle": 90,
-            "showValue": true,
             "showMinMax": true,
-            "gaugeWidthScale": 0.75,
-            "levelColors": [
-              "rgba(0, 255, 0, 1)",
-              "rgba(255, 0, 0, 1)"
-            ],
-            "refreshAnimationType": ">",
-            "refreshAnimationTime": 700,
-            "startAnimationType": ">",
-            "startAnimationTime": 700,
-            "titleFont": {
-              "family": "Roboto",
-              "size": 12,
-              "style": "normal",
-              "weight": "500",
-              "color": "#999999"
-            },
-            "labelFont": {
-              "family": "Roboto",
-              "size": 8,
-              "style": "normal",
-              "weight": "500"
-            },
-            "valueFont": {
-              "family": "Roboto",
-              "style": "normal",
-              "weight": "500",
-              "size": 36,
-              "color": "#666666"
-            },
+            "minValue": -60,
+            "maxValue": 60,
             "minMaxFont": {
               "family": "Roboto",
               "size": 12,
@@ -2800,12 +2769,43 @@
               "weight": "500",
               "color": "#666666"
             },
+            "minMaxColor": "#666666",
+            "showValue": true,
+            "valueFont": {
+              "family": "Roboto",
+              "size": 36,
+              "style": "normal",
+              "weight": "500",
+              "color": "#666666"
+            },
+            "valueColor": "#666666",
+            "showTitle": true,
+            "title": "Inversor",
+            "titleFont": {
+              "family": "Roboto",
+              "size": 12,
+              "style": "normal",
+              "weight": "500",
+              "color": "#999999"
+            },
+            "titleColor": "#999999",
+            "showUnitTitle": false,
+            "unitTitle": null,
+            "showTimestamp": false,
+            "timestampFormat": "yyyy-MM-dd HH:mm:ss",
+            "labelFont": {
+              "family": "Roboto",
+              "size": 8,
+              "style": "normal",
+              "weight": "500",
+              "color": null
+            },
+            "labelColor": null,
+            "gaugeWidthScale": 0.25,
             "neonGlowBrightness": 0,
             "dashThickness": 0,
+            "roundedLineCap": false,
             "gaugeColor": "#eeeeee",
-            "showTitle": true,
-            "gaugeType": "arc",
-            "title": "Inversor",
             "barColor": {
               "type": "constant",
               "color": "#009688",
@@ -2829,8 +2829,8 @@
                     "color": "rgba(255, 0, 0, 1)"
                   }
                 ],
-                "minValue": 0,
-                "maxValue": 50
+                "minValue": -60,
+                "maxValue": 60
               },
               "rangeList": {
                 "advancedMode": false,
@@ -2839,7 +2839,18 @@
               },
               "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';"
             },
-            "useFixedLevelColor": false
+            "showTicks": false,
+            "tickWidth": 4,
+            "colorTicks": "#666",
+            "ticksValue": [],
+            "animation": true,
+            "animationDuration": 500,
+            "animationRule": "linear",
+            "useFixedLevelColor": false,
+            "levelColors": [
+              "rgba(0, 255, 0, 1)",
+              "rgba(255, 0, 0, 1)"
+            ]
           },
           "title": "Inversor",
           "dropShadow": true,
@@ -2848,7 +2859,7 @@
             "fontSize": "16px",
             "fontWeight": 400
           },
-          "configMode": "basic",
+          "configMode": "advanced",
           "actions": {},
           "enableDataExport": true,
           "borderRadius": null,
@@ -2893,40 +2904,11 @@
           "color": "rgba(0, 0, 0, 0.87)",
           "padding": "0px",
           "settings": {
-            "maxValue": 60,
-            "minValue": -60,
+            "gaugeType": "arc",
             "donutStartAngle": 90,
-            "showValue": true,
             "showMinMax": true,
-            "gaugeWidthScale": 0.75,
-            "levelColors": [
-              "rgba(0, 255, 0, 1)",
-              "rgba(255, 0, 0, 1)"
-            ],
-            "refreshAnimationType": ">",
-            "refreshAnimationTime": 700,
-            "startAnimationType": ">",
-            "startAnimationTime": 700,
-            "titleFont": {
-              "family": "Roboto",
-              "size": 12,
-              "style": "normal",
-              "weight": "500",
-              "color": "#999999"
-            },
-            "labelFont": {
-              "family": "Roboto",
-              "size": 8,
-              "style": "normal",
-              "weight": "500"
-            },
-            "valueFont": {
-              "family": "Roboto",
-              "style": "normal",
-              "weight": "500",
-              "size": 36,
-              "color": "#666666"
-            },
+            "minValue": -60,
+            "maxValue": 60,
             "minMaxFont": {
               "family": "Roboto",
               "size": 12,
@@ -2934,12 +2916,43 @@
               "weight": "500",
               "color": "#666666"
             },
+            "minMaxColor": "#666666",
+            "showValue": true,
+            "valueFont": {
+              "family": "Roboto",
+              "size": 36,
+              "style": "normal",
+              "weight": "500",
+              "color": "#666666"
+            },
+            "valueColor": "#666666",
+            "showTitle": true,
+            "title": "Red",
+            "titleFont": {
+              "family": "Roboto",
+              "size": 12,
+              "style": "normal",
+              "weight": "500",
+              "color": "#999999"
+            },
+            "titleColor": "#999999",
+            "showUnitTitle": false,
+            "unitTitle": null,
+            "showTimestamp": false,
+            "timestampFormat": "yyyy-MM-dd HH:mm:ss",
+            "labelFont": {
+              "family": "Roboto",
+              "size": 8,
+              "style": "normal",
+              "weight": "500",
+              "color": null
+            },
+            "labelColor": null,
+            "gaugeWidthScale": 0.25,
             "neonGlowBrightness": 0,
             "dashThickness": 0,
+            "roundedLineCap": false,
             "gaugeColor": "#eeeeee",
-            "showTitle": true,
-            "gaugeType": "arc",
-            "title": "Red",
             "barColor": {
               "type": "constant",
               "color": "#009688",
@@ -2963,8 +2976,8 @@
                     "color": "rgba(255, 0, 0, 1)"
                   }
                 ],
-                "minValue": 0,
-                "maxValue": 50
+                "minValue": -60,
+                "maxValue": 60
               },
               "rangeList": {
                 "advancedMode": false,
@@ -2973,7 +2986,18 @@
               },
               "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';"
             },
-            "useFixedLevelColor": false
+            "showTicks": false,
+            "tickWidth": 4,
+            "colorTicks": "#666",
+            "ticksValue": [],
+            "animation": true,
+            "animationDuration": 500,
+            "animationRule": "linear",
+            "useFixedLevelColor": false,
+            "levelColors": [
+              "rgba(0, 255, 0, 1)",
+              "rgba(255, 0, 0, 1)"
+            ]
           },
           "title": "Red",
           "dropShadow": true,
@@ -2982,7 +3006,7 @@
             "fontSize": "16px",
             "fontWeight": 400
           },
-          "configMode": "basic",
+          "configMode": "advanced",
           "actions": {},
           "enableDataExport": true,
           "borderRadius": null,
@@ -3027,40 +3051,11 @@
           "color": "rgba(0, 0, 0, 0.87)",
           "padding": "0px",
           "settings": {
-            "maxValue": 60,
-            "minValue": 0,
+            "gaugeType": "arc",
             "donutStartAngle": 90,
-            "showValue": true,
             "showMinMax": true,
-            "gaugeWidthScale": 0.75,
-            "levelColors": [
-              "rgba(0, 255, 0, 1)",
-              "rgba(255, 0, 0, 1)"
-            ],
-            "refreshAnimationType": ">",
-            "refreshAnimationTime": 700,
-            "startAnimationType": ">",
-            "startAnimationTime": 700,
-            "titleFont": {
-              "family": "Roboto",
-              "size": 12,
-              "style": "normal",
-              "weight": "500",
-              "color": "#999999"
-            },
-            "labelFont": {
-              "family": "Roboto",
-              "size": 8,
-              "style": "normal",
-              "weight": "500"
-            },
-            "valueFont": {
-              "family": "Roboto",
-              "style": "normal",
-              "weight": "500",
-              "size": 36,
-              "color": "#666666"
-            },
+            "minValue": 0,
+            "maxValue": 60,
             "minMaxFont": {
               "family": "Roboto",
               "size": 12,
@@ -3068,12 +3063,43 @@
               "weight": "500",
               "color": "#666666"
             },
+            "minMaxColor": "#666666",
+            "showValue": true,
+            "valueFont": {
+              "family": "Roboto",
+              "size": 36,
+              "style": "normal",
+              "weight": "500",
+              "color": "#666666"
+            },
+            "valueColor": "#666666",
+            "showTitle": true,
+            "title": "Cargador",
+            "titleFont": {
+              "family": "Roboto",
+              "size": 12,
+              "style": "normal",
+              "weight": "500",
+              "color": "#999999"
+            },
+            "titleColor": "#999999",
+            "showUnitTitle": false,
+            "unitTitle": null,
+            "showTimestamp": false,
+            "timestampFormat": "yyyy-MM-dd HH:mm:ss",
+            "labelFont": {
+              "family": "Roboto",
+              "size": 8,
+              "style": "normal",
+              "weight": "500",
+              "color": null
+            },
+            "labelColor": null,
+            "gaugeWidthScale": 0.25,
             "neonGlowBrightness": 0,
             "dashThickness": 0,
+            "roundedLineCap": false,
             "gaugeColor": "#eeeeee",
-            "showTitle": true,
-            "gaugeType": "arc",
-            "title": "Cargador",
             "barColor": {
               "type": "constant",
               "color": "#009688",
@@ -3098,7 +3124,7 @@
                   }
                 ],
                 "minValue": 0,
-                "maxValue": 50
+                "maxValue": 60
               },
               "rangeList": {
                 "advancedMode": false,
@@ -3107,7 +3133,18 @@
               },
               "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';"
             },
-            "useFixedLevelColor": false
+            "showTicks": false,
+            "tickWidth": 4,
+            "colorTicks": "#666",
+            "ticksValue": [],
+            "animation": true,
+            "animationDuration": 500,
+            "animationRule": "linear",
+            "useFixedLevelColor": false,
+            "levelColors": [
+              "rgba(0, 255, 0, 1)",
+              "rgba(255, 0, 0, 1)"
+            ]
           },
           "title": "Cargador",
           "dropShadow": true,
@@ -3116,7 +3153,7 @@
             "fontSize": "16px",
             "fontWeight": 400
           },
-          "configMode": "basic",
+          "configMode": "advanced",
           "actions": {},
           "enableDataExport": true,
           "borderRadius": null,
@@ -4346,8 +4383,7 @@
             },
             "color": null
           },
-          "useDashboardTimewindow": true,
-          "displayTimewindow": true
+          "useDashboardTimewindow": true
         },
         "row": 14,
         "col": 12,
@@ -4500,8 +4536,7 @@
             },
             "color": null
           },
-          "useDashboardTimewindow": true,
-          "displayTimewindow": true
+          "useDashboardTimewindow": true
         },
         "row": 14,
         "col": 16,
@@ -4654,8 +4689,7 @@
             },
             "color": null
           },
-          "useDashboardTimewindow": true,
-          "displayTimewindow": true
+          "useDashboardTimewindow": true
         },
         "row": 14,
         "col": 20,
@@ -6858,9 +6892,8 @@
           "type": "deviceType",
           "resolveMultiple": false,
           "deviceTypes": [
-            "2ndLife EMS"
+            "Battery Backed Charger"
           ],
-          "deviceType": "2ndLife EMS",
           "deviceNameFilter": ""
         }
       },
@@ -6871,7 +6904,7 @@
           "type": "entityName",
           "resolveMultiple": false,
           "entityType": "DEVICE",
-          "entityNameFilter": "EVEmove_PowerLimit_Public"
+          "entityNameFilter": "2ndLife Proxy"
         }
       }
     },
@@ -6880,7 +6913,7 @@
       "selectedTab": 0,
       "realtime": {
         "realtimeType": 0,
-        "timewindowMs": 86400000
+        "timewindowMs": 3600000
       },
       "aggregation": {
         "type": "NONE",

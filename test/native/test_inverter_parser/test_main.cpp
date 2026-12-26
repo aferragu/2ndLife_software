@@ -1,3 +1,4 @@
+#include <string.h>
 #include <unity.h>
 
 #include "logic/inverter_parser.h"
@@ -79,6 +80,47 @@ void test_grid_block_and_power() {
     TEST_ASSERT_FLOAT_WITHIN(0.001f, -12.0f, g.p_kw);
 }
 
+void test_faults_text_names_grid_causes() {
+    // Register 52: low grid voltage (bit 2), LVRT fault (bit 11) and grid
+    // normal sign off (bit 13 = 0); 55 in hex only.
+    const uint16_t r[6] = {0x0000, 0x0000, 0x0804, 0x0000, 0x0000, 0x8030};
+    char out[128];
+    inverter_format_faults(r, out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING(
+        "50=0000 51=0000 52=0804 53=0000 54=0000 55=8030: low grid voltage, LVRT fault", out);
+}
+
+void test_faults_text_without_causes() {
+    const uint16_t r[6] = {0x0000, 0x0010, 0x2000, 0x0000, 0x0000, 0x0000};  // 52: grid normal
+    char out[128];
+    inverter_format_faults(r, out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING("50=0000 51=0010 52=2000 53=0000 54=0000 55=0000", out);
+}
+
+void test_faults_text_is_cut_to_the_buffer() {
+    const uint16_t r[6] = {0, 0, 0x5FDF, 0, 0, 0};  // every named bit of 52
+    char out[64];
+    inverter_format_faults(r, out, sizeof(out));
+    TEST_ASSERT_EQUAL(63, (int)strlen(out));
+}
+
+void test_grid_settings() {
+    InverterGridConfig g;
+    inverter_parse_reconnect_delay(35, g);
+    const uint16_t prot[2] = {1, 0};
+    inverter_parse_grid_protection(prot, g);
+    const uint16_t lim[4] = {1100, 850, 10, (uint16_t)-250};
+    inverter_parse_reconnect_limits(lim, g);
+    TEST_ASSERT_TRUE(g.delay_ok && g.protection_ok && g.limits_ok);
+    TEST_ASSERT_EQUAL(35, g.reconnect_delay_s);
+    TEST_ASSERT_TRUE(g.island_detection);
+    TEST_ASSERT_FALSE(g.fvrt);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4, 110.0f, g.reconnect_v_max_pct);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4, 85.0f, g.reconnect_v_min_pct);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.10f, g.reconnect_f_max_hz);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4, -2.50f, g.reconnect_f_min_hz);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_status_bits);
@@ -86,5 +128,9 @@ int main() {
     RUN_TEST(test_ac_block_offsets_and_signs);
     RUN_TEST(test_dc_block);
     RUN_TEST(test_grid_block_and_power);
+    RUN_TEST(test_faults_text_names_grid_causes);
+    RUN_TEST(test_faults_text_without_causes);
+    RUN_TEST(test_faults_text_is_cut_to_the_buffer);
+    RUN_TEST(test_grid_settings);
     return UNITY_END();
 }

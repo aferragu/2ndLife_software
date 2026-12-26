@@ -5,7 +5,7 @@ ThingsBoard 4.3 calculated fields, saved with POST /api/calculatedField.
 The JSON format follows CalculatedField and its configurations in the
 ThingsBoard sources. Three types are used:
 
-  SCRIPT              a TBEL script (R3, R5), with test cases
+  SCRIPT              a TBEL script (R3, R5, energy per step), with test cases
   SIMPLE              a formula over the arguments (charger power)
   ENTITY_AGGREGATION  "Time series data aggregation": a function of the
                       arguments per interval (energies per hour)
@@ -70,6 +70,9 @@ return {"charge_current_a": target};
 #   inverter shut down by a protection     -> 0
 #   ESP32 lost or never seen (SAFE)        -> safe_offgrid_kw if the last
 #                                             state was island, else safe_ongrid_kw
+#   ESP32 alive, inverter not answering    -> safe_ongrid_kw; 0 in island: the
+#                                             inverter drops the battery after
+#                                             its BMS timeout (324, 10 s)
 #   island                                 -> min(safe_offgrid_kw, battery)
 #   high temperature                       -> grid_import_kw (battery rests)
 #   normal                                 -> min(evse_max_kw, grid_import_kw + battery)
@@ -87,6 +90,8 @@ if (inv_shutdown == true) {
     limit = 0;
 } else if (evse_mode != "NORMAL") {
     limit = off_grid == true ? safe_offgrid_kw : safe_ongrid_kw;
+} else if (inv_comm_ok == false) {
+    limit = off_grid == true ? 0 : safe_ongrid_kw;
 } else {
     var battery_kw = inv_discharge_limit_a * bms_voltage_v / 1000 * %s;
     if (battery_kw < 0) {
@@ -108,6 +113,60 @@ return {"evse_limit_kw": Math.floor(limit) * 1.0};
 """ % R3_EFFICIENCY
 
 TS, SERVER, SHARED, CLIENT = "TS_LATEST", "SERVER_SCOPE", "SHARED_SCOPE", "CLIENT_SCOPE"
+
+# --- Energy per step (docs/thingsboard.md, 4.3) -------------------------------
+#
+# With every inverter message (grid_p_kw and inv_p_kw arrive together) the
+# energy of the step since the previous message, by trapezoids: four keys
+# that the dashboard adds up (SUM) over any period. The previous message comes
+# from a rolling argument with the last two values of each power, so the field
+# never reads its own output (ThingsBoard does not feed a field's output back
+# into its own arguments).
+#
+# A step longer than ENERGY_GAP_MS (ESP32 off or offline) adds nothing, so a
+# gap does not count the last power over the whole gap; neither does a message
+# without one of the two powers (the latest values must share a timestamp).
+#
+# Every constant is written as a double (0.0, 2.0): with an integer 0, TBEL
+# resolves Math.max(double, int) as integers and truncates 0.24 to 0.
+#
+# The results are rounded to 9 decimals: ThingsBoard stores a number with more
+# than 16 decimals as text, and SUM and COUNT skip text (a dashboard card
+# added up a fraction of the steps).
+ENERGY_GAP_MS = 40000      # more than two telemetry periods (15 s)
+ENERGY_WINDOW_MS = 120000  # rolling window: enough to hold the previous message
+_STEP_H = 15 / 3600.0      # a 15 s step in hours, for the test cases
+ENERGY_SCRIPT = """var g0 = null;
+var g1 = null;
+foreach (item : ctx.args.grid_p_kw.values) {
+    g0 = g1;
+    g1 = item;
+}
+var v0 = null;
+var v1 = null;
+foreach (item : ctx.args.inv_p_kw.values) {
+    v0 = v1;
+    v1 = item;
+}
+if (g0 == null || v0 == null || g1.ts != v1.ts) {
+    return [];
+}
+var dt = g1.ts - g0.ts;
+if (dt <= 0 || dt > %d) {
+    return [];
+}
+var h = dt / 3600000.0;
+var evse = (Math.max(g0.value + v0.value, 0.0) + Math.max(g1.value + v1.value, 0.0)) / 2.0 * h;
+var grid = (Math.max(g0.value, 0.0) + Math.max(g1.value, 0.0)) / 2.0 * h;
+var charge = (Math.max(-v0.value, 0.0) + Math.max(-v1.value, 0.0)) / 2.0 * h;
+var discharge = (Math.max(v0.value, 0.0) + Math.max(v1.value, 0.0)) / 2.0 * h;
+return [{"ts": g1.ts, "values": {
+    "energy_evse_step_kwh": toFixed(evse, 9),
+    "energy_grid_step_kwh": toFixed(grid, 9),
+    "energy_bat_charge_step_kwh": toFixed(charge, 9),
+    "energy_bat_discharge_step_kwh": toFixed(discharge, 9)
+}}];
+""" % ENERGY_GAP_MS
 
 # --- Charger power and energies (docs/thingsboard.md, 4.3) --------------------
 #
@@ -151,6 +210,44 @@ FIELDS = [
         },
     },
     {
+        "name": "Energía por tramo",
+        "description": "docs/thingsboard.md 4.3: energía de cada tramo entre mensajes del inversor (kWh)",
+        "script": ENERGY_SCRIPT,
+        "arguments": {
+            "grid_p_kw": ("TS_ROLLING", None, None),
+            "inv_p_kw": ("TS_ROLLING", None, None),
+        },
+        "rolling": {"limit": 2, "timeWindow": ENERGY_WINDOW_MS},
+        "output_key": None,  # time series, several keys
+        # Rolling values: lists of (ts, value), oldest first. 15 s steps.
+        "tests": [
+            # charger at 30 kW: 20 from the grid, 10 from the battery
+            ({"grid_p_kw": [(1000000, 20.0), (1015000, 20.0)],
+              "inv_p_kw": [(1000000, 10.0), (1015000, 10.0)]},
+             {"energy_evse_step_kwh": 30 * _STEP_H, "energy_grid_step_kwh": 20 * _STEP_H,
+              "energy_bat_charge_step_kwh": 0.0, "energy_bat_discharge_step_kwh": 10 * _STEP_H}),
+            # trapezoid: grid from 0 to 9 kW charging the battery
+            ({"grid_p_kw": [(1000000, 0.0), (1015000, 9.0)],
+              "inv_p_kw": [(1000000, 0.0), (1015000, -9.0)]},
+             {"energy_evse_step_kwh": 0.0, "energy_grid_step_kwh": 4.5 * _STEP_H,
+              "energy_bat_charge_step_kwh": 4.5 * _STEP_H, "energy_bat_discharge_step_kwh": 0.0}),
+            # standby, as on 26/12: 0.24 kW from the grid, inverter -0.03
+            ({"grid_p_kw": [(1000000, 0.24), (1015000, 0.24)],
+              "inv_p_kw": [(1000000, -0.03), (1015000, -0.03)]},
+             {"energy_evse_step_kwh": 0.21 * _STEP_H, "energy_grid_step_kwh": 0.24 * _STEP_H,
+              "energy_bat_charge_step_kwh": 0.03 * _STEP_H, "energy_bat_discharge_step_kwh": 0.0}),
+            # gap of 2 minutes: nothing
+            ({"grid_p_kw": [(1000000, 20.0), (1120000, 20.0)],
+              "inv_p_kw": [(1000000, 10.0), (1120000, 10.0)]}, None),
+            # first message: no previous value, nothing
+            ({"grid_p_kw": [(1015000, 20.0)], "inv_p_kw": [(1015000, 10.0)]}, None),
+            # only one of the two powers arrived with this message: nothing
+            ({"grid_p_kw": [(985000, 20.0), (1000000, 20.0)],
+              "inv_p_kw": [(1000000, 10.0), (1015000, 10.0)]}, None),
+        ],
+        "test_defaults": {},
+    },
+    {
         "name": "R3 Límite del cargador",
         "description": "docs/thingsboard.md R3: evse_limit_kw, lo que puede consumir el cargador",
         "script": R3_SCRIPT,
@@ -158,10 +255,11 @@ FIELDS = [
         "arguments": {
             "evse_mode": ("ATTRIBUTE", SERVER, "SAFE"),
             "inv_shutdown": ("ATTRIBUTE", CLIENT, "false"),
+            "inv_comm_ok": ("ATTRIBUTE", CLIENT, "true"),
             "off_grid": ("ATTRIBUTE", CLIENT, "false"),
             "prot_temp_high": ("ATTRIBUTE", CLIENT, "false"),
-            "grid_import_kw": ("ATTRIBUTE", SHARED, "35"),
-            "safe_ongrid_kw": ("ATTRIBUTE", SHARED, "35"),
+            "grid_import_kw": ("ATTRIBUTE", SHARED, "37"),
+            "safe_ongrid_kw": ("ATTRIBUTE", SHARED, "37"),
             "safe_offgrid_kw": ("ATTRIBUTE", SHARED, "25"),
             "inv_discharge_limit_a": (TS, None, "0"),
             "bms_voltage_v": (TS, None, "0"),
@@ -187,9 +285,13 @@ FIELDS = [
             ({"evse_mode": "SAFE"}, 35.0),
             ({"evse_mode": "SAFE", "off_grid": True}, 25.0),
             ({"evse_mode": "SAFE", "inv_shutdown": True}, 0.0),
+            # inverter not answering: the safe value, whatever the last battery limit
+            ({"inv_comm_ok": False}, 35.0),
+            ({"inv_comm_ok": False, "off_grid": True}, 0.0),
+            ({"inv_comm_ok": False, "inv_shutdown": True}, 0.0),
         ],
         "test_defaults": {
-            "evse_mode": "NORMAL", "inv_shutdown": False, "off_grid": False,
+            "evse_mode": "NORMAL", "inv_shutdown": False, "inv_comm_ok": True, "off_grid": False,
             "prot_temp_high": False, "grid_import_kw": 40.0, "safe_ongrid_kw": 35.0,
             "safe_offgrid_kw": 25.0, "inv_discharge_limit_a": 90.0, "bms_voltage_v": 350.0,
             "evse_max_kw": 60.0,
@@ -275,6 +377,13 @@ def configuration(f, arguments):
             "produceIntermediateResult": False,
             "output": time_series_output(),
         }
+    if f["output_key"] is None:
+        return {
+            "type": "SCRIPT",
+            "arguments": arguments,
+            "expression": f["script"],
+            "output": time_series_output(),
+        }
     return {
         "type": "SCRIPT",
         "arguments": arguments,
@@ -302,6 +411,8 @@ def definition(profile_id, f):
         arg = {"refEntityKey": ref}
         if default is not None:
             arg["defaultValue"] = default
+        if kind == "TS_ROLLING":
+            arg.update(f["rolling"])  # limit, timeWindow (ms)
         arguments[name] = arg
     return {
         "entityId": {"entityType": "DEVICE_PROFILE", "id": profile_id},
@@ -313,17 +424,33 @@ def definition(profile_id, f):
     }
 
 
+def test_argument(v):
+    """A test value: value, or (value, ts), ts None leaving it out (no data
+    yet); or a list of (ts, value), oldest first, for a rolling argument."""
+    if isinstance(v, list):
+        return {"type": "TS_ROLLING",
+                "timeWindow": {"startTs": v[-1][0] - ENERGY_WINDOW_MS, "endTs": v[-1][0]},
+                "values": [{"ts": ts, "value": value} for ts, value in v]}
+    value, ts = v if isinstance(v, tuple) else (v, 0)
+    arg = {"type": "SINGLE_VALUE", "value": value}
+    if ts is not None:
+        arg["ts"] = ts
+    return arg
+
+
 def cmd_tests():
+    # Expected: a number for the output key, a dict of key: value for a
+    # time series output, or None for an empty result (nothing written).
     for f in FIELDS:
         for values, expected in f.get("tests", []):
             args = dict(f["test_defaults"])
             args.update(values)
             body = {
                 "expression": f["script"],
-                "arguments": {k: {"type": "SINGLE_VALUE", "ts": 0, "value": v}
-                              for k, v in args.items()},
+                "arguments": {k: test_argument(v) for k, v in args.items()},
             }
-            print("\t".join([json.dumps(body), json.dumps(expected), f["output_key"], f["name"]]))
+            print("\t".join([json.dumps(body), json.dumps(expected), f["output_key"] or "-",
+                              f["name"]]))
 
 
 def cmd_fields(profile_id):

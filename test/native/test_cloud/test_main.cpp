@@ -147,6 +147,17 @@ void test_client_attributes_from_state() {
     s.reset_reason = "brownout";
     client_attributes_update(s, 1000, "v2.0", t);
     TEST_ASSERT_EQUAL_STRING("brownout", t.current[(size_t)ClientAttr::SysResetReason].text);
+    // Grid settings: nothing until read, then the values.
+    TEST_ASSERT_EQUAL((int)AttrType::None,
+                      (int)t.current[(size_t)ClientAttr::InvGridReconnectS].type);
+    inverter_parse_reconnect_delay(35, s.inverter.grid_config);
+    const uint16_t prot[2] = {1, 1};
+    inverter_parse_grid_protection(prot, s.inverter.grid_config);
+    client_attributes_update(s, 1000, "v2.0", t);
+    TEST_ASSERT_EQUAL_FLOAT(35, t.current[(size_t)ClientAttr::InvGridReconnectS].n);
+    TEST_ASSERT_TRUE(t.current[(size_t)ClientAttr::InvFvrt].b);
+    TEST_ASSERT_EQUAL((int)AttrType::None,
+                      (int)t.current[(size_t)ClientAttr::InvReconnectVMaxPct].type);
 
     health_record(s.inverter.health, true, 3);
     s.inverter.status.running = true;
@@ -175,7 +186,7 @@ void test_shared_attributes_rejected_are_reported() {
     const size_t applied = shared_attributes_apply(p, attrs, 5, rejected, sizeof(rejected));
     TEST_ASSERT_EQUAL(1, applied);
     TEST_ASSERT_EQUAL_FLOAT(40, p.get(ParamId::GridImport));
-    TEST_ASSERT_EQUAL_FLOAT(35, p.get(ParamId::SafeOngrid));
+    TEST_ASSERT_EQUAL_FLOAT(37, p.get(ParamId::SafeOngrid));
     TEST_ASSERT_EQUAL_STRING(
         "safe_ongrid_kw=99 (out of range); cool_on_c=25 (inconsistent); "
         "soc_min_pct=\"abc\" (out of range)",

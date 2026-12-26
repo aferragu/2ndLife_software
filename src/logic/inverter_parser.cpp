@@ -91,3 +91,42 @@ void inverter_format_version(const InverterVersion& v, char* out, size_t size) {
              (unsigned)v.model, (unsigned long)v.hardware, (unsigned long)v.dsp,
              (unsigned long)v.com, (unsigned)v.protocol);
 }
+
+void inverter_format_faults(const uint16_t* r, char* out, size_t size) {
+    // Register 52, the bits that say why the grid was dropped. Bit 13 (grid
+    // normal sign) is the state itself, not a cause; 5 and 15 are unnamed.
+    static const char* const NAMES_52[16] = {
+        "low grid frequency", "high grid frequency", "low grid voltage",
+        "high grid voltage", "grid reverse sequence", nullptr,
+        "voltage fast detection", "island failure", "overcurrent",
+        "N line overcurrent", "inductor overcurrent", "LVRT fault", "HVRT fault",
+        nullptr, "leakage current", nullptr,
+    };
+    int n = snprintf(out, size, "50=%04X 51=%04X 52=%04X 53=%04X 54=%04X 55=%04X",
+                     r[0], r[1], r[2], r[3], r[4], r[5]);
+    bool first = true;
+    for (int b = 0; b < 16 && n > 0 && (size_t)n < size; b++) {
+        if (NAMES_52[b] == nullptr || !bit(r[2], b)) continue;
+        n += snprintf(out + n, size - n, "%s%s", first ? ": " : ", ", NAMES_52[b]);
+        first = false;
+    }
+}
+
+void inverter_parse_reconnect_delay(uint16_t reg786, InverterGridConfig& out) {
+    out.reconnect_delay_s = reg786;
+    out.delay_ok = true;
+}
+
+void inverter_parse_grid_protection(const uint16_t* r, InverterGridConfig& out) {
+    out.island_detection = r[0] != 0;
+    out.fvrt = r[1] != 0;
+    out.protection_ok = true;
+}
+
+void inverter_parse_reconnect_limits(const uint16_t* r, InverterGridConfig& out) {
+    out.reconnect_v_max_pct = r[0] * 0.1f;  // 0.001 x Vnom
+    out.reconnect_v_min_pct = r[1] * 0.1f;
+    out.reconnect_f_max_hz = s16(r[2], 0.01f);
+    out.reconnect_f_min_hz = s16(r[3], 0.01f);
+    out.limits_ok = true;
+}

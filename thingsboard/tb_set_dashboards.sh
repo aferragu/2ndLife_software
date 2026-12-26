@@ -5,7 +5,7 @@
 # permissions to it still work.
 #
 # The dashboards carry no device ids: they find the device by its profile
-# (2ndLife EMS) and the EveMove proxy by its name, so they load as they are
+# (Battery Backed Charger) and the EveMove proxy by its name, so they load as they are
 # in any account. They can also be imported by hand: Dashboards -> + ->
 # Import dashboard.
 #

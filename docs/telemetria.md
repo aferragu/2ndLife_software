@@ -2,7 +2,7 @@
 
 Lista única de lo que el ESP32 envía a ThingsBoard y de lo que recibe. El firmware, los dashboards y las cadenas de reglas se construyen contra esta lista. Complementa la sección 6 de [arquitectura.md](arquitectura.md).
 
-Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4; el RPC `reboot`, `sys_can_reinits`, `sys_reset_reason` y los eventos (`sys_event`), después de la etapa 5. La sección 8 lista los nombres del firmware v1, para la migración.
+Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4; el RPC `reboot`, `sys_can_reinits`, `sys_reset_reason` y los eventos (`sys_event`), después de la etapa 5; los registros 50–55 al pasar a isla y la configuración de conexión a la red, después. La sección 8 lista los nombres del firmware v1, para la migración.
 
 ## 1. Convenciones
 
@@ -145,7 +145,8 @@ Una key de texto, `sys_event`, que se publica sola, en un mensaje propio, cada v
 | `inverter command: on (650)` / `off (651)` | Cambia la orden de encendido que escribe el firmware |
 | `grid: on-grid`, `grid: island`, `grid: unknown` | Cambia el estado de la red (estados.md, máquina B) |
 | `fans on` / `off` | El firmware prende o apaga los ventiladores del gabinete |
-| `param <key>: <antes> -> <después>`, `param rejected: ...` | Cambia un atributo compartido, o se rechaza (sección 5) |
+| `inverter 50=XXXX 51=XXXX 52=XXXX 53=XXXX 54=XXXX 55=XXXX: <causas>` | Al pasar a isla o activarse la marca de falla: los registros 50–55 en hex (tabla V2.0) y, al final, los nombres de los bits de falla de red del registro 52 que estén activos (por ejemplo `low grid voltage, LVRT fault`) |
+| `param <key>: <antes> -> <después>`, `param rejected: ...` | Cambia un atributo compartido, o se rechaza (sección 5). Salvo `charge_current_a`, que lo recalcula la rampa R5 con cada mensaje del BMS: queda en la telemetría (`inv_charge_limit_a`) |
 | `rpc <método>: <respuesta>` | Llega un RPC (sección 6) |
 | `mqtt connection lost (state N)`, `mqtt reconnected after N s` | Se corta o vuelve la conexión con ThingsBoard |
 
@@ -182,6 +183,11 @@ Se publican cuando cambian, y todos juntos al conectar.
 | `bms_charge_forbidden` | bool | CAN 0x4280, byte 0 |
 | `bms_discharge_forbidden` | bool | CAN 0x4280, byte 1 |
 | `inv_fw_version` | texto | Versiones de firmware del inversor (reg. 0–21), al arrancar |
+| `inv_grid_reconnect_s` | s | Tiempo que la red tiene que estar estable antes de que el inversor se reconecte después de pasar a isla (reg. 786). Se lee una vez al arrancar, como las siguientes |
+| `inv_island_detection` | bool | Detección de isla (anti-isla) habilitada (reg. 790) |
+| `inv_fvrt` | bool | Tolerancia a huecos de tensión y frecuencia habilitada (reg. 791): sin ella, un hueco corto saca al inversor de la red |
+| `inv_reconnect_v_max_pct`, `inv_reconnect_v_min_pct` | % | Ventana de tensión de red para reconectar, en % de la nominal (reg. 890–891) |
+| `inv_reconnect_f_max_hz`, `inv_reconnect_f_min_hz` | Hz | Ventana de frecuencia para reconectar, como desvío de la nominal (reg. 892–893; el mínimo es negativo) |
 | `sys_fw_version` | texto | Versión del firmware del ESP32, al arrancar |
 
 ## 5. Atributos compartidos (ThingsBoard → ESP32)
@@ -195,7 +201,7 @@ El ESP32 los pide todos al conectar y recibe los cambios. Todos se guardan en fl
 | Key | Unidad | Default | Rango | Descripción |
 | --- | --- | --- | --- | --- |
 | `grid_import_kw` | kW | = `safe_ongrid_kw` | 0–60 | Objetivo de potencia tomada de la red (reg. 353, con signo negativo). No es un tope: si el cargador consume menos, el excedente carga la batería. Valor de operación típico: 40 kW |
-| `safe_ongrid_kw` | kW | 35 | 0–60 | Potencia segura con red. Es a la vez el objetivo de red del ESP32 sin conexión o al arrancar, y el tope del cargador cuando ThingsBoard pierde al ESP32 o EveMove pierde a ThingsBoard |
+| `safe_ongrid_kw` | kW | 37 | 0–60 | Potencia segura con red. Es a la vez el objetivo de red del ESP32 sin conexión o al arrancar, y el tope del cargador cuando ThingsBoard pierde al ESP32 o EveMove pierde a ThingsBoard |
 | `safe_offgrid_kw` | kW | 25 | 0–60 | Potencia segura del cargador en isla; define el límite local de descarga |
 | `charge_current_a` | A | 25 | 0–150 | Corriente de carga pedida por ThingsBoard (rampa R5, con máximo `I_MAX`). El ESP32 la satura con `bms_max_charge_a`. El default de 25 A lo dio Sebastián: es el valor hasta que ThingsBoard mande el primero, y el máximo de la rampa |
 | `inv_max_discharge_a` | A | 90 | 0–150 | Tope general de corriente de descarga |
@@ -231,7 +237,7 @@ Se comparan contra el máximo entre la temperatura ambiente y la máxima de celd
 **Cómo se eligieron y qué relaciones se validan:**
 
 - **`bms_timeout_ms` (5 s) < `inv_cfg_bms_timeout_s` (10 s).** El ESP32 detecta el BMS caído y pone las corrientes en 0 antes de que el inversor dispare su propia protección. El BMS manda datos varias veces por segundo, así que 5 s son varias tandas perdidas, no un frame suelto.
-- **`cloud_timeout_ms` (30 s).** El ESP32 detecta el corte de MQTT en unos 20 s (keepalive de 15 s). Con 30 s, un corte breve no lo saca del modo normal, y entra en modo seguro bastante antes de que ThingsBoard detecte la inactividad (hasta 2 minutos, thingsboard.md R1). En ese intervalo el cargador sigue con el límite normal y la red ya está en 35 kW, así que la batería aporta la diferencia por poco tiempo.
+- **`cloud_timeout_ms` (30 s).** El ESP32 detecta el corte de MQTT en unos 20 s (keepalive de 15 s). Con 30 s, un corte breve no lo saca del modo normal, y entra en modo seguro bastante antes de que ThingsBoard detecte la inactividad (hasta 2 minutos, thingsboard.md R1). En ese intervalo el cargador sigue con el límite normal y la red ya está en 37 kW, así que la batería aporta la diferencia por poco tiempo.
 - **`telemetry_period_ms` (máximo 60 s) y el `inactivityTimeout` de ThingsBoard (60 s).** ThingsBoard ve actividad cuando llega telemetría; si el período fuera más largo que el timeout de inactividad, marcaría al dispositivo como inactivo entre publicaciones. Por eso el rango del período se acota a 60 s, y debe cumplirse `inactivityTimeout ≥ 3 × telemetry_period_ms` (con el default de 20 s, exactamente 60 s).
 - **`offgrid_confirm_ms` (5 s).** Filtra microcortes sin demorar demasiado la reacción en isla. El inversor pasa a isla solo; esta demora afecta solo a cuándo el ESP32 aplica el límite de descarga en isla y avisa a ThingsBoard.
 - **`bat_idle_current_a` (2 A).** Por encima del error de medición y del consumo propio, pero bien por debajo de cualquier carga o descarga real.
