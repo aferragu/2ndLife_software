@@ -58,6 +58,8 @@ Las transacciones con el inversor y con la alarma de gas no se hacen todas junta
 3. Refresco de las escrituras que no cambiaron, cada una con su período.
 4. Cada `telemetry_period_ms`: lecturas de mediciones (bloques AC, DC, red) y, una vez, la versión.
 
+Lecturas a pedido, entre el paso 2 y las mediciones: los registros 50–55 (bits de falla y de estado de la red) cuando el sistema pasa a isla o se activa la marca de falla del registro 32, publicados como evento (telemetria.md, sección 3.6). Y una vez después de arrancar, con la versión, la configuración de conexión a la red: 786, 790–791 y 890–893 (atributos `inv_grid_*`, `inv_island_detection`, `inv_fvrt`, `inv_reconnect_*`). Un registro que el inversor rechace se abandona después de 3 intentos, como la versión.
+
 Las escrituras están en una tabla (`app/inverter_writes`, `logic/write_table`), en dos grupos:
 
 | Grupo | Registros | Cuándo se escriben |
