@@ -233,7 +233,7 @@ Los pines propuestos (13, 21 y 32) están libres hoy; *a confirmar con el cablea
 ## 10. Arranque y watchdog
 
 1. Cargar parámetros de flash.
-2. Inicializar drivers.
+2. Inicializar drivers y pantalla.
 3. Entrar al lazo. La máquina A empieza en ARRANQUE (modo seguro), así que el ESP32 nunca opera con valores sin validar.
 4. Cuando el inversor responde por primera vez, la agenda escribe la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
 5. Cuando llegan los atributos de ThingsBoard, la máquina A pasa a CONECTADO.
