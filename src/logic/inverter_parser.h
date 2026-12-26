@@ -49,6 +49,21 @@ struct InverterVersion {  // registers 0-21
     uint16_t protocol = 0;   // register 19, RTU protocol version
 };
 
+// Grid connection settings, read once after boot (telemetria.md, section 4).
+// Each part is valid once its read succeeded.
+struct InverterGridConfig {
+    bool delay_ok = false;
+    uint16_t reconnect_delay_s = 0;   // 786: grid stable this long before reconnecting
+    bool protection_ok = false;
+    bool island_detection = false;    // 790: anti-islanding
+    bool fvrt = false;                // 791: voltage and frequency ride-through
+    bool limits_ok = false;
+    float reconnect_v_max_pct = 0;    // 890: % of nominal voltage
+    float reconnect_v_min_pct = 0;    // 891
+    float reconnect_f_max_hz = 0;     // 892: offset from nominal frequency
+    float reconnect_f_min_hz = 0;     // 893 (negative)
+};
+
 InverterStatus inverter_parse_status(uint16_t reg32);
 
 // `r` holds reg::VERSION_COUNT registers starting at reg::VERSION_START.
@@ -62,6 +77,18 @@ void inverter_format_version(const InverterVersion& v, char* out, size_t size);
 // The protocol's Chinese column says 1 = normal; the English translation says
 // the opposite. To be verified on the equipment (docs/firmware.md).
 bool inverter_grid_present(uint16_t reg52);
+
+// `r` holds reg::FAULTS_COUNT registers starting at reg::FAULTS_START. Text
+// for an event: the six words in hex, then the names of the grid faults of
+// register 52 that are set, e.g.
+// "50=0000 51=0000 52=0804 53=0000 54=0000 55=0000: low grid voltage, LVRT fault".
+void inverter_format_faults(const uint16_t* r, char* out, size_t size);
+
+void inverter_parse_reconnect_delay(uint16_t reg786, InverterGridConfig& out);
+// `r` holds registers 790-791.
+void inverter_parse_grid_protection(const uint16_t* r, InverterGridConfig& out);
+// `r` holds registers 890-893.
+void inverter_parse_reconnect_limits(const uint16_t* r, InverterGridConfig& out);
 
 // `r` holds reg::AC_COUNT registers starting at reg::AC_START.
 void inverter_parse_ac(const uint16_t* r, InverterAc& out);

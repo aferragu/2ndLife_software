@@ -2,7 +2,7 @@
 
 Lista única de lo que el ESP32 envía a ThingsBoard y de lo que recibe. El firmware, los dashboards y las cadenas de reglas se construyen contra esta lista. Complementa la sección 6 de [arquitectura.md](arquitectura.md).
 
-Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4; el RPC `reboot`, `sys_can_reinits`, `sys_reset_reason` y los eventos (`sys_event`), después de la etapa 5. La sección 8 lista los nombres del firmware v1, para la migración.
+Estado: implementado en el firmware v2: la telemetría, los atributos compartidos y los atributos de cliente de las lecturas desde la etapa 3; los de las máquinas de estados y las protecciones, y el RPC `reset_protection`, desde la etapa 4; el RPC `reboot`, `sys_can_reinits`, `sys_reset_reason` y los eventos (`sys_event`), después de la etapa 5; los registros 50–55 al pasar a isla y la configuración de conexión a la red, después. La sección 8 lista los nombres del firmware v1, para la migración.
 
 ## 1. Convenciones
 
@@ -145,7 +145,8 @@ Una key de texto, `sys_event`, que se publica sola, en un mensaje propio, cada v
 | `inverter command: on (650)` / `off (651)` | Cambia la orden de encendido que escribe el firmware |
 | `grid: on-grid`, `grid: island`, `grid: unknown` | Cambia el estado de la red (estados.md, máquina B) |
 | `fans on` / `off` | El firmware prende o apaga los ventiladores del gabinete |
-| `param <key>: <antes> -> <después>`, `param rejected: ...` | Cambia un atributo compartido, o se rechaza (sección 5) |
+| `inverter 50=XXXX 51=XXXX 52=XXXX 53=XXXX 54=XXXX 55=XXXX: <causas>` | Al pasar a isla o activarse la marca de falla: los registros 50–55 en hex (tabla V2.0) y, al final, los nombres de los bits de falla de red del registro 52 que estén activos (por ejemplo `low grid voltage, LVRT fault`) |
+| `param <key>: <antes> -> <después>`, `param rejected: ...` | Cambia un atributo compartido, o se rechaza (sección 5). Salvo `charge_current_a`, que lo recalcula la rampa R5 con cada mensaje del BMS: queda en la telemetría (`inv_charge_limit_a`) |
 | `rpc <método>: <respuesta>` | Llega un RPC (sección 6) |
 | `mqtt connection lost (state N)`, `mqtt reconnected after N s` | Se corta o vuelve la conexión con ThingsBoard |
 
@@ -182,6 +183,11 @@ Se publican cuando cambian, y todos juntos al conectar.
 | `bms_charge_forbidden` | bool | CAN 0x4280, byte 0 |
 | `bms_discharge_forbidden` | bool | CAN 0x4280, byte 1 |
 | `inv_fw_version` | texto | Versiones de firmware del inversor (reg. 0–21), al arrancar |
+| `inv_grid_reconnect_s` | s | Tiempo que la red tiene que estar estable antes de que el inversor se reconecte después de pasar a isla (reg. 786). Se lee una vez al arrancar, como las siguientes |
+| `inv_island_detection` | bool | Detección de isla (anti-isla) habilitada (reg. 790) |
+| `inv_fvrt` | bool | Tolerancia a huecos de tensión y frecuencia habilitada (reg. 791): sin ella, un hueco corto saca al inversor de la red |
+| `inv_reconnect_v_max_pct`, `inv_reconnect_v_min_pct` | % | Ventana de tensión de red para reconectar, en % de la nominal (reg. 890–891) |
+| `inv_reconnect_f_max_hz`, `inv_reconnect_f_min_hz` | Hz | Ventana de frecuencia para reconectar, como desvío de la nominal (reg. 892–893; el mínimo es negativo) |
 | `sys_fw_version` | texto | Versión del firmware del ESP32, al arrancar |
 
 ## 5. Atributos compartidos (ThingsBoard → ESP32)

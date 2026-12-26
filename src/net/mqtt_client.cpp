@@ -231,8 +231,12 @@ void handle_shared_attributes(JsonObject obj) {
             const ParamDef& d = param_def((ParamId)i);
             Serial.printf("[params] %s: %g -> %g\n", d.key, (double)before.values[i],
                           (double)s.params.values[i]);
-            event_log("param %s: %g -> %g", d.key, (double)before.values[i],
-                      (double)s.params.values[i]);
+            // charge_current_a comes from the R5 ramp with every BMS message:
+            // in the telemetry (inv_charge_limit_a), not in the events.
+            if ((ParamId)i != ParamId::ChargeCurrentA) {
+                event_log("param %s: %g -> %g", d.key, (double)before.values[i],
+                          (double)s.params.values[i]);
+            }
         }
     }
     // The last message decides: empty if nothing was rejected.

@@ -31,6 +31,10 @@ struct InverterState {
     DeviceHealth health;
     char version[96] = {};            // inv_fw_version; empty until read
     uint8_t version_attempts = 0;     // the read is given up after a few
+    uint16_t faults[6] = {};          // registers 50-55, last read on request
+    uint32_t faults_rx_ms = 0;
+    InverterGridConfig grid_config;   // inv_grid_* attributes; read once
+    uint8_t grid_config_attempts[3] = {};  // 786, 790-791, 890-893
     bool was_down = false;            // to notice when it answers again
     uint32_t writes_ok = 0;
     uint32_t writes_failed = 0;

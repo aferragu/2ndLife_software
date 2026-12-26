@@ -15,6 +15,15 @@ constexpr uint16_t VERSION_COUNT = 22;
 // --- Read: state ---------------------------------------------------------
 constexpr uint16_t STATUS = 32;      // bit field, see inverter_parse_status()
 constexpr uint16_t CONDITION = 52;   // bit 13: grid present
+constexpr uint16_t FAULTS_START = 50; // 50-55: fault and grid status bits
+constexpr uint16_t FAULTS_COUNT = 6;
+
+// --- Read: grid connection settings (sheet "Grid connection protocol") ---
+constexpr uint16_t GRID_RECONNECT_DELAY = 786;  // s
+constexpr uint16_t GRID_PROTECTION_START = 790; // 790 island detection, 791 FVRT
+constexpr uint16_t GRID_PROTECTION_COUNT = 2;
+constexpr uint16_t RECONNECT_LIMITS_START = 890; // 890-893: voltage and frequency window
+constexpr uint16_t RECONNECT_LIMITS_COUNT = 4;
 
 // --- Read: measurements --------------------------------------------------
 constexpr uint16_t AC_START = 100;   // 100-125: inverter AC side

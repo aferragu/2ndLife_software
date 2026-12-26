@@ -26,6 +26,13 @@ enum class ClientAttr : uint8_t {
     SysConfigRejected,
     SysCanReinits,
     SysResetReason,
+    InvGridReconnectS,
+    InvIslandDetection,
+    InvFvrt,
+    InvReconnectVMaxPct,
+    InvReconnectVMinPct,
+    InvReconnectFMaxHz,
+    InvReconnectFMinHz,
     // From the state machines and protections (estados.md)
     OffGrid,
     SysSafeMode,

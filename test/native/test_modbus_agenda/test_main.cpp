@@ -131,6 +131,34 @@ void test_health_goes_down_after_limit_and_recovers() {
     TEST_ASSERT_EQUAL(3, h.fail_total);
 }
 
+void test_faults_after_status_and_gas_before_measurements() {
+    ModbusAgenda a;
+    agenda_tick(a, 5000, T, false, false);
+    agenda_request(a, ModbusTask::InvFaults);
+    agenda_request(a, ModbusTask::InvGridDelay);
+    const ModbusTask expected[] = {
+        ModbusTask::InvStatus, ModbusTask::InvCondition, ModbusTask::GasBlock,
+        ModbusTask::InvFaults, ModbusTask::InvAc,        ModbusTask::InvDc,
+        ModbusTask::InvGrid,   ModbusTask::InvGridPower, ModbusTask::InvGridDelay,
+        ModbusTask::None,
+    };
+    for (ModbusTask t : expected) {
+        TEST_ASSERT_EQUAL((int)t, (int)agenda_next(a));
+    }
+}
+
+void test_one_off_reads_dropped_while_inverter_down() {
+    ModbusAgenda a;
+    agenda_tick(a, 5000, T, false, false);
+    agenda_request(a, ModbusTask::InvFaults);
+    agenda_request(a, ModbusTask::InvGridProtection);
+    agenda_request(a, ModbusTask::InvReconnectLimits);
+    agenda_tick(a, 5001, T, true, false);
+    TEST_ASSERT_FALSE(agenda_is_pending(a, ModbusTask::InvFaults));
+    TEST_ASSERT_FALSE(agenda_is_pending(a, ModbusTask::InvGridProtection));
+    TEST_ASSERT_FALSE(agenda_is_pending(a, ModbusTask::InvReconnectLimits));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_first_pass_schedules_everything_by_priority);
@@ -144,5 +172,7 @@ int main(int, char**) {
     RUN_TEST(test_millis_wraparound);
     RUN_TEST(test_version_requested_once_with_lowest_priority);
     RUN_TEST(test_health_goes_down_after_limit_and_recovers);
+    RUN_TEST(test_faults_after_status_and_gas_before_measurements);
+    RUN_TEST(test_one_off_reads_dropped_while_inverter_down);
     return UNITY_END();
 }
