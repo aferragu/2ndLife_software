@@ -439,6 +439,7 @@ Cada valor por hora se guarda con la hora en que empieza el intervalo, y recién
 - La energía de un período es la **suma** de los tramos del período: en el dashboard, agregación SUM con la ventana que se quiera (hoy, el mes, desde una fecha). No hay contador que poner en 0: el "desde cuándo" es la ventana.
 - El mensaje anterior sale de un argumento *rolling* con los dos últimos valores de cada potencia (ventana de 2 min). El campo no lee su propia salida: ThingsBoard no actualiza los argumentos de un campo con lo que el propio campo escribe (se vio con el debug: un primer diseño con totales que se leían a sí mismos quedaba fijo en 0).
 - Un tramo de más de 40 s (más de dos períodos de telemetría: ESP32 apagado o sin conexión) no se cuenta, para no atribuir la última potencia a todo el hueco. Tampoco un mensaje que traiga solo una de las dos potencias.
+- Los valores se redondean a 9 decimales. ThingsBoard guarda como texto un número con más de 16 decimales, y las agregaciones (SUM, COUNT) ignoran el texto: sin redondear, una tarjeta sumaba solo una parte de los tramos.
 
 ## 5. Pendientes
 

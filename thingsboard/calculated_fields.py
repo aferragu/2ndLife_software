@@ -129,6 +129,10 @@ TS, SERVER, SHARED, CLIENT = "TS_LATEST", "SERVER_SCOPE", "SHARED_SCOPE", "CLIEN
 #
 # Every constant is written as a double (0.0, 2.0): with an integer 0, TBEL
 # resolves Math.max(double, int) as integers and truncates 0.24 to 0.
+#
+# The results are rounded to 9 decimals: ThingsBoard stores a number with more
+# than 16 decimals as text, and SUM and COUNT skip text (a dashboard card
+# added up a fraction of the steps).
 ENERGY_GAP_MS = 40000      # more than two telemetry periods (15 s)
 ENERGY_WINDOW_MS = 120000  # rolling window: enough to hold the previous message
 _STEP_H = 15 / 3600.0      # a 15 s step in hours, for the test cases
@@ -157,10 +161,10 @@ var grid = (Math.max(g0.value, 0.0) + Math.max(g1.value, 0.0)) / 2.0 * h;
 var charge = (Math.max(-v0.value, 0.0) + Math.max(-v1.value, 0.0)) / 2.0 * h;
 var discharge = (Math.max(v0.value, 0.0) + Math.max(v1.value, 0.0)) / 2.0 * h;
 return [{"ts": g1.ts, "values": {
-    "energy_evse_step_kwh": evse,
-    "energy_grid_step_kwh": grid,
-    "energy_bat_charge_step_kwh": charge,
-    "energy_bat_discharge_step_kwh": discharge
+    "energy_evse_step_kwh": toFixed(evse, 9),
+    "energy_grid_step_kwh": toFixed(grid, 9),
+    "energy_bat_charge_step_kwh": toFixed(charge, 9),
+    "energy_bat_discharge_step_kwh": toFixed(discharge, 9)
 }}];
 """ % ENERGY_GAP_MS
 
