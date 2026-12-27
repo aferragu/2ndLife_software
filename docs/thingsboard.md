@@ -26,6 +26,7 @@ Parámetros que solo usan las reglas; el ESP32 no los ve.
 | `charge_current_deadband_a` | 1 A | Cambio mínimo de `charge_current_a` para reenviarlo al ESP32 (R5) |
 | `evse_max_kw` | 60 kW | Potencia máxima del cargador (R3) |
 | `evemove_api_url` | dada por EveMove | URL de la API de EveMove a la que R4 hace el POST. Así cambiar de ambiente (desarrollo, producción) no requiere tocar la regla |
+| `evemove_status_url` | dada por EveMove | URL del estado del cargador en la API de EveMove (GET con `?chargeBoxId=`), que la cadena de EveMove consulta cada minuto |
 | `evemove_charge_box_id` | dado por EveMove | Identificador del cargador en la API de EveMove (R4). Fijo para la etapa de desarrollo |
 | `evemove_charge_box_token` | dado por EveMove | Token de la API de EveMove (R4). Fijo para la etapa de desarrollo |
 
@@ -49,7 +50,7 @@ En la carpeta `thingsboard/` del repositorio. Usan la API REST de ThingsBoard co
 - **`tb_init_device.sh DEVICE_ID [PROXY_ID]`** carga la configuración del device:
   - los atributos compartidos de telemetria.md §5, leídos de la tabla del firmware (`src/app/params.cpp`), así que las keys son siempre las que espera el ESP32; todos con su default, salvo `grid_import_kw`, que va en su valor de operación (40 kW);
   - los atributos de servidor de la sección 2.1 que se cargan a mano: `inactivityTimeout`, los de la rampa de carga y `evse_max_kw`;
-  - la URL de la API de EveMove y sus credenciales; las credenciales las pide sin mostrarlas, para que no queden en el historial de la terminal; con Enter se saltea cada una y queda la que había;
+  - las URLs de la API de EveMove (la del POST del límite y la del estado del cargador) y sus credenciales; las credenciales las pide sin mostrarlas, para que no queden en el historial de la terminal; con Enter se saltea cada una y queda la que había;
   - si se da `PROXY_ID`, la relación `PowerLimitProxy` hacia el proxy de EveMove (R4).
 
   Pisa las keys que ya existen y deja las demás. Al final avisa si el device tiene atributos compartidos que el firmware no usa, como nombres viejos o errores de tipeo.
