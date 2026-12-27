@@ -140,7 +140,7 @@ curl -sS -X POST "$TB/api/v1/$TOKEN/telemetry" -H "Content-Type: application/jso
 Lo que tiene que pasar:
 
 - `evse_mode` = `NORMAL` (R1, por la actividad) y `evse_limit_kw` = 49 (R3: 40 + 30 × 350 / 1000 × 0,95 = 49,98, hacia abajo);
-- un POST a EveMove con `maxPowerKw` = 49 (se ve en el log del nodo *Call EVEMOVE*) y `maxPowerKw` = 49 en el proxy;
+- un POST a EveMove con `maxPowerKw` = 49 (se ve en el log del nodo *Notify EVEMOVE*) y `maxPowerKw` = 49 en el proxy;
 - `evse_p_kw` = 52 en la telemetría y en el gauge del cargador;
 - unos 2 minutos sin mandar nada: `evse_mode` = `SAFE`, `evse_limit_kw` = 35 y la alarma `EMS Inactive`.
 
@@ -278,6 +278,17 @@ Rama del proxy, desde el filtro del paso 1, para que nunca le lleguen las creden
 6. **Script**: `{"maxPowerKw": msg.evse_limit_kw}`, con tipo de mensaje `POST_ATTRIBUTES_REQUEST` y **metadatos vacíos**. El mensaje que llega de R3 trae en los metadatos `scope = SERVER_SCOPE`, y *Save attributes* usa ese valor antes que el ámbito configurado en el nodo: si se dejan, `maxPowerKw` se guarda en el proxy como atributo de servidor, y EveMove no lo puede leer con el token del proxy.
 7. **Change Originator**: entidad relacionada por la relación `PowerLimitProxy`, dirección *From*.
 8. **Save attributes**, ámbito compartido.
+
+Rama del estado del cargador, que no depende de R3: cada minuto consulta a EveMove el estado del cargador y lo guarda en el equipo, para el dashboard.
+
+9. **Generator** (*Consulta API status*): un mensaje cada 60 s, sin fin, con el equipo como originador. El originador es un dispositivo concreto (su ID queda en la exportación): al importar la cadena para otro equipo, elegirlo de nuevo en el nodo.
+10. **Originator attributes**: `evemove_charge_box_id`, `evemove_charge_box_token` y `evemove_status_url` a los metadatos.
+11. **REST API Call** (*Call EVEMOVE status*): GET a `${ss_evemove_status_url}?chargeBoxId=${ss_evemove_charge_box_id}` con `X-API-Key`. Responde `{"chargeBoxId": …, "status": "Available", "enabledPowerKw": 37.0, "instantPowerKw": null, "energyDeliveredKwh": null}`: el estado OCPP, la potencia habilitada (para ver si el cargador aplica `maxPowerKw`) y, durante una sesión, la potencia instantánea y la energía entregada.
+12. **Script** (TBEL): pasa la respuesta a los atributos `evemove_status`, `evemove_enabled_kw`, `evemove_instant_kw` y `evemove_session_kwh`, con 0 en lugar de los nulos. Los valores se calculan antes de armar el objeto: en TBEL, un ternario (`a ? b : c`) adentro de `{...}` se confunde con la separación entre clave y valor.
+13. **Save attributes**, ámbito de servidor, solo cuando cambian y sin notificación de atributos actualizados: la consulta de cada minuto no genera eventos que entren a la cadena EMS.
+14. **Resultado**: *Success* del GET a *Clear alarm* `EveMove API Read Fail`; *Failure* del GET o de los atributos a *Create alarm* del mismo tipo (advertencia).
+
+Todo en TBEL: las ejecuciones de JavaScript tienen un límite mensual propio, mucho menor, y esta rama corre 43.200 veces por mes.
 
 **Debug.** Con el debug activado, ThingsBoard guarda los metadatos del mensaje en los eventos de los nodos, y entre ellos el token. Sirve para probar, pero en producción hay que apagarlo.
 
