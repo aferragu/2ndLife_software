@@ -11,7 +11,7 @@
     }
   },
   "metadata": {
-    "version": 48,
+    "version": 52,
     "firstNodeIndex": 0,
     "nodes": [
       {
@@ -121,8 +121,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 733,
-          "layoutY": 400
+          "layoutX": 1200,
+          "layoutY": 348
         }
       },
       {
@@ -139,8 +139,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1098,
-          "layoutY": 339
+          "layoutX": 1524,
+          "layoutY": 294
         }
       },
       {
@@ -161,8 +161,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1083,
-          "layoutY": 533
+          "layoutX": 1549,
+          "layoutY": 714
         }
       },
       {
@@ -273,8 +273,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1082,
-          "layoutY": 584
+          "layoutX": 1569,
+          "layoutY": 614
         }
       },
       {
@@ -292,8 +292,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1104,
-          "layoutY": 390
+          "layoutX": 1540,
+          "layoutY": 373
         }
       },
       {
@@ -305,7 +305,7 @@
         "configurationVersion": 2,
         "configuration": {
           "msgCount": 0,
-          "periodInSeconds": 60,
+          "periodInSeconds": 180,
           "scriptLang": "TBEL",
           "jsScript": "var msg = { temp: 42, humidity: 77 };\nvar metadata = { data: 40 };\nvar msgType = \"POST_TELEMETRY_REQUEST\";\n\nreturn { msg: msg, metadata: metadata, msgType: msgType };",
           "tbelScript": "return {msg: {}, metadata: {}, msgType: \"EVEMOVE_POLL\"};",
@@ -333,7 +333,8 @@
           "serverAttributeNames": [
             "evemove_charge_box_id",
             "evemove_charge_box_token",
-            "evemove_status_url"
+            "evemove_status_url",
+            "evse_limit_kw"
           ],
           "latestTsKeyNames": [],
           "getLatestValueWithTs": false
@@ -483,6 +484,42 @@
           "layoutX": 1209,
           "layoutY": 1058
         }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "EveMove distinto?",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg.temperature > 20;",
+          "tbelScript": "var lim = parseFloat(metadata.ss_evse_limit_kw);\nreturn msg.enabledPowerKw == null || Math.abs(msg.enabledPowerKw - lim) > 0.5;"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 881,
+          "layoutY": 855
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Pido reenvio",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {\"evse_limit_kw\": parseFloat(metadata.ss_evse_limit_kw)}, metadata: {}, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1163,
+          "layoutY": 856
+        }
       }
     ],
     "connections": [
@@ -577,8 +614,23 @@
         "type": "Success"
       },
       {
+        "fromIndex": 13,
+        "toIndex": 18,
+        "type": "Success"
+      },
+      {
         "fromIndex": 14,
         "toIndex": 15,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 18,
+        "toIndex": 19,
+        "type": "True"
+      },
+      {
+        "fromIndex": 19,
+        "toIndex": 2,
         "type": "Success"
       }
     ],

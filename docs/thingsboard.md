@@ -26,7 +26,7 @@ Parámetros que solo usan las reglas; el ESP32 no los ve.
 | `charge_current_deadband_a` | 1 A | Cambio mínimo de `charge_current_a` para reenviarlo al ESP32 (R5) |
 | `evse_max_kw` | 60 kW | Potencia máxima del cargador (R3) |
 | `evemove_api_url` | dada por EveMove | URL de la API de EveMove a la que R4 hace el POST. Así cambiar de ambiente (desarrollo, producción) no requiere tocar la regla |
-| `evemove_status_url` | dada por EveMove | URL del estado del cargador en la API de EveMove (GET con `?chargeBoxId=`), que la cadena de EveMove consulta cada minuto |
+| `evemove_status_url` | dada por EveMove | URL del estado del cargador en la API de EveMove (GET con `?chargeBoxId=`), que la cadena de EveMove consulta cada 3 minutos |
 | `evemove_charge_box_id` | dado por EveMove | Identificador del cargador en la API de EveMove (R4). Fijo para la etapa de desarrollo |
 | `evemove_charge_box_token` | dado por EveMove | Token de la API de EveMove (R4). Fijo para la etapa de desarrollo |
 
@@ -271,7 +271,7 @@ Rama de la API:
 2. **Originator attributes**: trae a los metadatos los atributos de servidor `evemove_api_url`, `evemove_charge_box_id` y `evemove_charge_box_token`. ThingsBoard les agrega un prefijo según el ámbito (`ss_` para los de servidor); el nombre exacto se ve en el debug del nodo. Si falta alguno, sale por *Failure*, que va al mismo log y a la misma alarma que una falla del POST (paso 5): sin credenciales no hay envío, y así se ve.
 3. **Script** (transformación): arma el cuerpo `{"chargeBoxId": metadata.ss_evemove_charge_box_id, "timestamp": <hora en ISO-8601>, "maxPowerKw": msg.evse_limit_kw}`.
 4. **REST API Call**: POST a `${ss_evemove_api_url}` con los encabezados `Content-Type: application/json` y `X-API-Key: ${ss_evemove_charge_box_token}`. El token va en el encabezado, tomado de los metadatos, y nunca entra en el cuerpo del mensaje. Espera la respuesta hasta 5 s.
-5. **Resultado**: la salida *Success* va a un log y a *Clear alarm* `EveMove API Write Fail`; la salida *Failure*, a un log y a *Create alarm* del mismo tipo (mayor). Como el POST sale solo cuando el límite cambia, un envío fallido no se reintenta hasta el próximo cambio: la alarma hace que se vea. Mientras tanto, EveMove puede leer el valor correcto del proxy.
+5. **Resultado**: la salida *Success* va a un log y a *Clear alarm* `EveMove API Write Fail`; la salida *Failure*, a un log y a *Create alarm* del mismo tipo (mayor). El POST sale cuando el límite cambia; si falla, lo reintenta la rama del estado (pasos 15 y 16) en la próxima consulta. Mientras tanto, EveMove puede leer el valor correcto del proxy.
 
 Rama del proxy, desde el filtro del paso 1, para que nunca le lleguen las credenciales:
 
@@ -279,16 +279,20 @@ Rama del proxy, desde el filtro del paso 1, para que nunca le lleguen las creden
 7. **Change Originator**: entidad relacionada por la relación `PowerLimitProxy`, dirección *From*.
 8. **Save attributes**, ámbito compartido.
 
-Rama del estado del cargador, que no depende de R3: cada minuto consulta a EveMove el estado del cargador y lo guarda en el equipo, para el dashboard.
+Rama del estado del cargador, que no depende de R3: cada 3 minutos consulta a EveMove el estado del cargador, lo guarda en el equipo para el dashboard y, si la potencia habilitada no coincide con `evse_limit_kw`, reenvía el POST.
 
-9. **Generator** (*Consulta API status*): un mensaje cada 60 s, sin fin, con el equipo como originador. El originador es un dispositivo concreto (su ID queda en la exportación): al importar la cadena para otro equipo, elegirlo de nuevo en el nodo.
-10. **Originator attributes**: `evemove_charge_box_id`, `evemove_charge_box_token` y `evemove_status_url` a los metadatos.
+9. **Generator** (*Consulta API status*): un mensaje cada 180 s, sin fin, con el equipo como originador. El originador es un dispositivo concreto (su ID queda en la exportación): al importar la cadena para otro equipo, elegirlo de nuevo en el nodo.
+10. **Originator attributes**: `evemove_charge_box_id`, `evemove_charge_box_token`, `evemove_status_url` y `evse_limit_kw` a los metadatos.
 11. **REST API Call** (*Call EVEMOVE status*): GET a `${ss_evemove_status_url}?chargeBoxId=${ss_evemove_charge_box_id}` con `X-API-Key`. Responde `{"chargeBoxId": …, "status": "Available", "enabledPowerKw": 37.0, "instantPowerKw": null, "energyDeliveredKwh": null}`: el estado OCPP, la potencia habilitada (para ver si el cargador aplica `maxPowerKw`) y, durante una sesión, la potencia instantánea y la energía entregada.
 12. **Script** (TBEL): pasa la respuesta a los atributos `evemove_status`, `evemove_enabled_kw`, `evemove_instant_kw` y `evemove_session_kwh`, con 0 en lugar de los nulos. Los valores se calculan antes de armar el objeto: en TBEL, un ternario (`a ? b : c`) adentro de `{...}` se confunde con la separación entre clave y valor.
-13. **Save attributes**, ámbito de servidor, solo cuando cambian y sin notificación de atributos actualizados: la consulta de cada minuto no genera eventos que entren a la cadena EMS.
+13. **Save attributes**, ámbito de servidor, solo cuando cambian y sin notificación de atributos actualizados: la consulta periódica no genera eventos que entren a la cadena EMS.
 14. **Resultado**: *Success* del GET a *Clear alarm* `EveMove API Read Fail`; *Failure* del GET o de los atributos a *Create alarm* del mismo tipo (advertencia).
+15. **Filtro** (*EveMove distinto?*, TBEL), desde *Success* del GET, con la respuesta tal como llega (el paso 12 vacía los metadatos): `msg.enabledPowerKw == null || Math.abs(msg.enabledPowerKw - parseFloat(metadata.ss_evse_limit_kw)) > 0.5`. La tolerancia cubre que el límite es entero y EveMove devuelve, por ejemplo, 37.0.
+16. **Script** (*Pido reenvio*, TBEL), desde *True*: `{"evse_limit_kw": parseFloat(metadata.ss_evse_limit_kw)}` con metadatos vacíos, a la entrada del paso 2. Sigue el camino del POST, con su alarma, pero no pasa por la rama del proxy, que ya tiene el valor.
 
-Todo en TBEL: las ejecuciones de JavaScript tienen un límite mensual propio, mucho menor, y esta rama corre 43.200 veces por mes.
+Con esto, un POST fallido (por ejemplo, con el cargador sin internet durante un corte) se corrige solo en 3 min como mucho, y se limpia la alarma. Si el cargador sigue sin conexión, el reenvío falla cada 3 min y la alarma queda activa, que es lo que corresponde. Si EveMove guardara un valor distinto del enviado (redondeo, un tope propio), el reenvío se repetiría cada 3 min sin alarma, porque cada POST sale bien; se nota en el dashboard si `evemove_enabled_kw` difiere de `evse_limit_kw` de forma sostenida.
+
+La rama del estado es toda TBEL, y desde ella solo corre JavaScript (el paso 3) cuando hay un reenvío: las ejecuciones de JavaScript tienen un límite mensual propio, mucho menor, y la consulta corre 14.400 veces por mes.
 
 **Debug.** Con el debug activado, ThingsBoard guarda los metadatos del mensaje en los eventos de los nodos, y entre ellos el token. Sirve para probar, pero en producción hay que apagarlo.
 
