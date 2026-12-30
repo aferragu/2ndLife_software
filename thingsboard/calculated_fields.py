@@ -5,7 +5,8 @@ ThingsBoard 4.3 calculated fields, saved with POST /api/calculatedField.
 The JSON format follows CalculatedField and its configurations in the
 ThingsBoard sources. Three types are used:
 
-  SCRIPT              a TBEL script (R3, R5, energy per step), with test cases
+  SCRIPT              a TBEL script (R3 and the battery it counts on, R5,
+                      energy per step), with test cases
   SIMPLE              a formula over the arguments (charger power)
   ENTITY_AGGREGATION  "Time series data aggregation": a function of the
                       arguments per interval (energies per hour)
@@ -60,6 +61,54 @@ if (!plateau && Math.abs(target - charge_current_a) < charge_current_deadband_a)
 return {"charge_current_a": target};
 """
 
+# --- Battery offered to the charger ------------------------------------------
+#
+# What R3 may count on from the battery, in kW: bat_offer_kw, a server
+# attribute that only feeds R3 (no notification to the rule chain). A
+# separate field because R3 has no room for more arguments.
+#
+# battery = what the battery can deliver on the AC side right now: the
+# discharge limit the ESP32 writes to the inverter (763), which already
+# includes the BMS, the configured cap, the SOC floor and the island cap,
+# times the pack voltage, times the inverter efficiency.
+#
+# Staged start: on grid, the full battery is offered only once the battery is
+# delivering (inv_p_kw above BAT_ENGAGED_KW in any of the last samples);
+# until then, at most BAT_START_KW. With the charger limited to
+# grid_import_kw + BAT_START_KW, a car that takes it all makes the inverter
+# put in those few kW to hold the grid at grid_import_kw: that is the proof
+# that the battery is awake and following, and the next sample raises the
+# limit. Without it, a limit raised to 60 kW is carried by the grid for one
+# or two telemetry samples until the battery comes in. Back to the start
+# value only when none of the last samples is above the threshold (45 s
+# with 15 s telemetry), so a battery hovering near the threshold does not
+# make the limit jump. In island the battery is the only source: no stage.
+#
+# Rounded down to 0.1 kW: never more than is available, and the attribute is
+# not rewritten with every small voltage change.
+BAT_EFFICIENCY = 0.95  # DC -> AC, to be confirmed with Sebastian
+BAT_ENGAGED_KW = 1.0
+BAT_START_KW = 3.0
+BAT_SAMPLES = 3
+BAT_WINDOW_MS = 60000
+BAT_OFFER_SCRIPT = """\
+var battery_kw = inv_discharge_limit_a * bms_voltage_v / 1000 * %s;
+if (battery_kw < 0) {
+    battery_kw = 0.0;
+}
+var engaged = off_grid == true;
+foreach (item : ctx.args.inv_p_kw.values) {
+    if (item.value > %s) {
+        engaged = true;
+    }
+}
+var offer = battery_kw;
+if (!engaged) {
+    offer = Math.min(battery_kw, %s);
+}
+return {"bat_offer_kw": Math.floor(offer * 10) / 10.0};
+""" % (BAT_EFFICIENCY, BAT_ENGAGED_KW, BAT_START_KW)
+
 # --- R3: charger power limit -------------------------------------------------
 #
 # How much the charger may take, in kW: evse_limit_kw, a server attribute.
@@ -76,15 +125,11 @@ return {"charge_current_a": target};
 #   island                                 -> min(safe_offgrid_kw, battery)
 #   high temperature                       -> grid_import_kw (battery rests)
 #   normal                                 -> min(evse_max_kw, grid_import_kw + battery)
-# battery = what the battery can deliver on the AC side right now: the
-# discharge limit the ESP32 writes to the inverter (763), which already
-# includes the BMS, the configured cap, the SOC floor and the island cap,
-# times the pack voltage, times the inverter efficiency.
+# battery = bat_offer_kw, from the field above (with the staged start).
 #
 # The result is rounded down to a whole kW: it never promises more than is
 # available, and small voltage changes do not send a new limit to EveMove
 # with every telemetry message.
-R3_EFFICIENCY = 0.95  # DC -> AC, to be confirmed with Sebastian
 R3_SCRIPT = """var limit;
 if (inv_shutdown == true) {
     limit = 0;
@@ -93,7 +138,7 @@ if (inv_shutdown == true) {
 } else if (inv_comm_ok == false) {
     limit = off_grid == true ? 0 : safe_ongrid_kw;
 } else {
-    var battery_kw = inv_discharge_limit_a * bms_voltage_v / 1000 * %s;
+    var battery_kw = bat_offer_kw;
     if (battery_kw < 0) {
         battery_kw = 0;
     }
@@ -110,7 +155,7 @@ if (limit < 0) {
     limit = 0;
 }
 return {"evse_limit_kw": Math.floor(limit) * 1.0};
-""" % R3_EFFICIENCY
+"""
 
 TS, SERVER, SHARED, CLIENT = "TS_LATEST", "SERVER_SCOPE", "SHARED_SCOPE", "CLIENT_SCOPE"
 
@@ -248,6 +293,51 @@ FIELDS = [
         "test_defaults": {},
     },
     {
+        "name": "Batería ofrecida",
+        "description": "docs/thingsboard.md R3: bat_offer_kw, lo que R3 cuenta de la batería, con el arranque escalonado",
+        "script": BAT_OFFER_SCRIPT,
+        # Defaults: no battery until the telemetry arrives.
+        "arguments": {
+            "inv_discharge_limit_a": (TS, None, "0"),
+            "bms_voltage_v": (TS, None, "0"),
+            "off_grid": ("ATTRIBUTE", CLIENT, "false"),
+            "inv_p_kw": ("TS_ROLLING", None, None),
+        },
+        "rolling": {"limit": BAT_SAMPLES, "timeWindow": BAT_WINDOW_MS},
+        "output_key": "bat_offer_kw",
+        "output_scope": SERVER,
+        "notify_rule_chain": False,
+        # battery: 90 A x 350 V x 0.95 = 29.925 -> 29.9 kW. inv_p_kw: the last
+        # samples, oldest first, 15 s apart.
+        "tests": [
+            # no car, or a small one: the start value
+            ({}, 3.0),
+            # the battery came in: all of it
+            ({"inv_p_kw": [(1000000, 0.0), (1015000, 0.0), (1030000, 4.0)]}, 29.9),
+            # hovering near the threshold: still all of it
+            ({"inv_p_kw": [(1000000, 4.0), (1015000, 0.5), (1030000, 0.5)]}, 29.9),
+            # 45 s without the battery: back to the start value
+            ({"inv_p_kw": [(1000000, 0.5), (1015000, 0.5), (1030000, 0.5)]}, 3.0),
+            # charging the battery: the start value
+            ({"inv_p_kw": [(1000000, -5.0), (1015000, -5.0), (1030000, -5.0)]}, 3.0),
+            # island: all of it, no stage
+            ({"off_grid": True}, 29.9),
+            # island, discharge capped by the ESP32 at 25 kW / 350 V = 71.4 A:
+            # 71.4 x 350 x 0.95 = 23.74
+            ({"off_grid": True, "inv_discharge_limit_a": 71.4}, 23.7),
+            # 30 A x 350 V x 0.95 = 9.975 -> 9.9
+            ({"inv_discharge_limit_a": 30, "inv_p_kw": [(1000000, 0.0), (1015000, 0.0),
+                                                        (1030000, 4.0)]}, 9.9),
+            # BMS invalid or SOC floor: the ESP32 writes 0, nothing to offer
+            ({"inv_discharge_limit_a": 0}, 0.0),
+            ({"inv_discharge_limit_a": 0, "off_grid": True}, 0.0),
+        ],
+        "test_defaults": {
+            "inv_discharge_limit_a": 90.0, "bms_voltage_v": 350.0, "off_grid": False,
+            "inv_p_kw": [(1000000, 0.0), (1015000, 0.0), (1030000, 0.0)],
+        },
+    },
+    {
         "name": "R3 Límite del cargador",
         "description": "docs/thingsboard.md R3: evse_limit_kw, lo que puede consumir el cargador",
         "script": R3_SCRIPT,
@@ -261,26 +351,26 @@ FIELDS = [
             "grid_import_kw": ("ATTRIBUTE", SHARED, "37"),
             "safe_ongrid_kw": ("ATTRIBUTE", SHARED, "37"),
             "safe_offgrid_kw": ("ATTRIBUTE", SHARED, "25"),
-            "inv_discharge_limit_a": (TS, None, "0"),
-            "bms_voltage_v": (TS, None, "0"),
+            "bat_offer_kw": ("ATTRIBUTE", SERVER, "0"),
             "evse_max_kw": ("ATTRIBUTE", SERVER, "60"),
         },
         "output_key": "evse_limit_kw",
         "output_scope": SERVER,
         "notify_rule_chain": True,
         "tests": [
-            # battery: 90 A x 350 V x 0.95 = 29.9 kW; 40 + 29.9 > 60
+            # battery 29.9 kW (Batería ofrecida); 40 + 29.9 > 60
             ({}, 60.0),
-            # 30 A x 350 V x 0.95 = 9.98 kW; 40 + 9.98 = 49.98 -> 49
-            ({"inv_discharge_limit_a": 30}, 49.0),
-            # BMS invalid or SOC floor: the ESP32 writes 0, grid only
-            ({"inv_discharge_limit_a": 0}, 40.0),
+            # 40 + 9.9 = 49.9 -> 49
+            ({"bat_offer_kw": 9.9}, 49.0),
+            # staged start: the battery is not delivering yet
+            ({"bat_offer_kw": 3.0}, 43.0),
+            # BMS invalid or SOC floor: grid only
+            ({"bat_offer_kw": 0}, 40.0),
             ({"prot_temp_high": True}, 40.0),
             ({"evse_max_kw": 30}, 30.0),
-            # island, discharge capped by the ESP32 at 25 kW / 350 V = 71.4 A:
-            # 71.4 x 350 x 0.95 = 23.7 kW
-            ({"off_grid": True, "inv_discharge_limit_a": 71.4}, 23.0),
-            ({"off_grid": True, "inv_discharge_limit_a": 0}, 0.0),
+            # island, discharge capped by the ESP32: 23.7 kW
+            ({"off_grid": True, "bat_offer_kw": 23.7}, 23.0),
+            ({"off_grid": True, "bat_offer_kw": 0}, 0.0),
             ({"inv_shutdown": True}, 0.0),
             ({"evse_mode": "SAFE"}, 35.0),
             ({"evse_mode": "SAFE", "off_grid": True}, 25.0),
@@ -293,8 +383,7 @@ FIELDS = [
         "test_defaults": {
             "evse_mode": "NORMAL", "inv_shutdown": False, "inv_comm_ok": True, "off_grid": False,
             "prot_temp_high": False, "grid_import_kw": 40.0, "safe_ongrid_kw": 35.0,
-            "safe_offgrid_kw": 25.0, "inv_discharge_limit_a": 90.0, "bms_voltage_v": 350.0,
-            "evse_max_kw": 60.0,
+            "safe_offgrid_kw": 25.0, "bat_offer_kw": 29.9, "evse_max_kw": 60.0,
         },
     },
     {
