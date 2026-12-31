@@ -75,20 +75,30 @@ return {"charge_current_a": target};
 # Staged start: on grid, the full battery is offered only once the battery is
 # delivering (inv_p_kw above BAT_ENGAGED_KW in any of the last samples);
 # until then, at most BAT_START_KW. With the charger limited to
-# grid_import_kw + BAT_START_KW, a car that takes it all makes the inverter
-# put in those few kW to hold the grid at grid_import_kw: that is the proof
-# that the battery is awake and following, and the next sample raises the
-# limit. Without it, a limit raised to 60 kW is carried by the grid for one
-# or two telemetry samples until the battery comes in. Back to the start
-# value only when none of the last samples is above the threshold (45 s
-# with 15 s telemetry), so a battery hovering near the threshold does not
-# make the limit jump. In island the battery is the only source: no stage.
+# grid_import_kw + BAT_START_KW (it takes 1-2 kW more than its limit), a car
+# that takes it all makes the inverter put in a few kW to hold the grid at
+# grid_import_kw: that is the proof that the battery is awake and following,
+# and the next sample raises the limit. Without it, a limit raised to 60 kW
+# is carried by the grid for one or two telemetry samples until the battery
+# comes in. Back to the start value only when none of the last samples is
+# above the threshold (45 s with 15 s telemetry), so a battery hovering near
+# the threshold does not make the limit jump. In island the battery is the
+# only source: no stage.
+#
+# While the battery is charging, the grid already carries that power, so the
+# start offer subtracts it (the latest inv_p_kw, negative when charging) and
+# can be negative: R3 then gives less than grid_import_kw. A car that takes
+# it makes the inverter cut the charge to hold the grid at grid_import_kw,
+# the next sample offers that much more, and so on until the battery
+# delivers and the full value is offered: the grid stays near
+# grid_import_kw + BAT_START_KW all along, about a minute with 10 kW of
+# charge.
 #
 # Rounded down to 0.1 kW: never more than is available, and the attribute is
 # not rewritten with every small voltage change.
 BAT_EFFICIENCY = 0.95  # DC -> AC, to be confirmed with Sebastian
 BAT_ENGAGED_KW = 1.0
-BAT_START_KW = 3.0
+BAT_START_KW = 2.0
 BAT_SAMPLES = 3
 BAT_WINDOW_MS = 60000
 BAT_OFFER_SCRIPT = """\
@@ -97,14 +107,16 @@ if (battery_kw < 0) {
     battery_kw = 0.0;
 }
 var engaged = off_grid == true;
+var latest = 0.0;
 foreach (item : ctx.args.inv_p_kw.values) {
     if (item.value > %s) {
         engaged = true;
     }
+    latest = item.value;
 }
 var offer = battery_kw;
 if (!engaged) {
-    offer = Math.min(battery_kw, %s);
+    offer = Math.min(battery_kw, %s) + Math.min(latest, 0.0);
 }
 return {"bat_offer_kw": Math.floor(offer * 10) / 10.0};
 """ % (BAT_EFFICIENCY, BAT_ENGAGED_KW, BAT_START_KW)
@@ -125,7 +137,8 @@ return {"bat_offer_kw": Math.floor(offer * 10) / 10.0};
 #   island                                 -> min(safe_offgrid_kw, battery)
 #   high temperature                       -> grid_import_kw (battery rests)
 #   normal                                 -> min(evse_max_kw, grid_import_kw + battery)
-# battery = bat_offer_kw, from the field above (with the staged start).
+# battery = bat_offer_kw, from the field above (with the staged start; it
+# may be negative, see there). The final result is never below 0.
 #
 # The result is rounded down to a whole kW: it never promises more than is
 # available, and small voltage changes do not send a new limit to EveMove
@@ -138,10 +151,8 @@ if (inv_shutdown == true) {
 } else if (inv_comm_ok == false) {
     limit = off_grid == true ? 0 : safe_ongrid_kw;
 } else {
+    // Negative while the battery charges before a car (Batería ofrecida).
     var battery_kw = bat_offer_kw;
-    if (battery_kw < 0) {
-        battery_kw = 0;
-    }
     if (off_grid == true) {
         limit = Math.min(safe_offgrid_kw, battery_kw);
     } else if (prot_temp_high == true) {
@@ -311,15 +322,19 @@ FIELDS = [
         # samples, oldest first, 15 s apart.
         "tests": [
             # no car, or a small one: the start value
-            ({}, 3.0),
+            ({}, 2.0),
             # the battery came in: all of it
             ({"inv_p_kw": [(1000000, 0.0), (1015000, 0.0), (1030000, 4.0)]}, 29.9),
             # hovering near the threshold: still all of it
             ({"inv_p_kw": [(1000000, 4.0), (1015000, 0.5), (1030000, 0.5)]}, 29.9),
             # 45 s without the battery: back to the start value
-            ({"inv_p_kw": [(1000000, 0.5), (1015000, 0.5), (1030000, 0.5)]}, 3.0),
-            # charging the battery: the start value
-            ({"inv_p_kw": [(1000000, -5.0), (1015000, -5.0), (1030000, -5.0)]}, 3.0),
+            ({"inv_p_kw": [(1000000, 0.5), (1015000, 0.5), (1030000, 0.5)]}, 2.0),
+            # charging at 10 kW: the grid already carries it, 2 - 10
+            ({"inv_p_kw": [(1000000, -10.0), (1015000, -10.0), (1030000, -10.0)]}, -8.0),
+            # a car came and the inverter cut the charge to 4 kW: 2 - 4
+            ({"inv_p_kw": [(1000000, -10.0), (1015000, -7.0), (1030000, -4.0)]}, -2.0),
+            # standby draw of the inverter: rounded down, 2 - 0.03
+            ({"inv_p_kw": [(1000000, -0.03), (1015000, -0.03), (1030000, -0.03)]}, 1.9),
             # island: all of it, no stage
             ({"off_grid": True}, 29.9),
             # island, discharge capped by the ESP32 at 25 kW / 350 V = 71.4 A:
@@ -331,6 +346,9 @@ FIELDS = [
             # BMS invalid or SOC floor: the ESP32 writes 0, nothing to offer
             ({"inv_discharge_limit_a": 0}, 0.0),
             ({"inv_discharge_limit_a": 0, "off_grid": True}, 0.0),
+            # SOC floor while charging at 5 kW: 0 - 5
+            ({"inv_discharge_limit_a": 0,
+              "inv_p_kw": [(1000000, -5.0), (1015000, -5.0), (1030000, -5.0)]}, -5.0),
         ],
         "test_defaults": {
             "inv_discharge_limit_a": 90.0, "bms_voltage_v": 350.0, "off_grid": False,
@@ -363,7 +381,11 @@ FIELDS = [
             # 40 + 9.9 = 49.9 -> 49
             ({"bat_offer_kw": 9.9}, 49.0),
             # staged start: the battery is not delivering yet
-            ({"bat_offer_kw": 3.0}, 43.0),
+            ({"bat_offer_kw": 2.0}, 42.0),
+            # staged start with the battery charging at 10 kW: 40 + 2 - 10
+            ({"bat_offer_kw": -8.0}, 32.0),
+            # island with a stale negative offer: never below 0
+            ({"off_grid": True, "bat_offer_kw": -8.0}, 0.0),
             # BMS invalid or SOC floor: grid only
             ({"bat_offer_kw": 0}, 40.0),
             ({"prot_temp_high": True}, 40.0),

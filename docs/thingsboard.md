@@ -113,7 +113,7 @@ Las 17 reglas aparecen en *Alarms → Alarm rules*, asignadas al perfil.
 **8. Campos calculados** (R3 y la batería ofrecida, R5, potencia del cargador y energías):
 
 ```bash
-./tb_set_calculated_fields.sh --test-only <ID_DEL_EQUIPO>   # tiene que decir 38 ok
+./tb_set_calculated_fields.sh --test-only <ID_DEL_EQUIPO>   # tiene que decir 43 ok
 ./tb_set_calculated_fields.sh <ID_DEL_EQUIPO>
 ```
 
@@ -222,13 +222,17 @@ batería = `inv_discharge_limit_a` × `bms_voltage_v` / 1000 × 0,95, redondeada
 - **× `bms_voltage_v` / 1000** pasa la corriente a potencia DC en kW.
 - **× 0,95** es la eficiencia del inversor: la batería entrega en DC y el cargador consume en AC, y en la conversión se pierde un poco. Multiplica, porque lo que llega al cargador es menos que lo que sale de la batería. *Valor a confirmar con Sebastián.*
 
-**Arranque escalonado.** Cuando sube el límite, el cargador toma la potencia nueva enseguida, y el inversor tarda una o dos muestras de telemetría en poner la batería. Durante ese rato la red pasa de `grid_import_kw`: no llega a afectar la térmica, pero queda en la curva de consumo. Para evitarlo, con red, *Batería ofrecida* da la batería completa solo cuando la batería está entregando, es decir, cuando `inv_p_kw` pasó de 1 kW en alguna de las últimas 3 muestras (argumento rodante, ventana de 60 s). Si no, da como mucho 3 kW, y el límite queda en `grid_import_kw` + 3 (40 kW con la red en 37).
+**Arranque escalonado.** Cuando sube el límite, el cargador toma la potencia nueva enseguida, y el inversor tarda una o dos muestras de telemetría en poner la batería. Durante ese rato la red pasa de `grid_import_kw`: no llega a afectar la térmica, pero queda en la curva de consumo. Para evitarlo, con red, *Batería ofrecida* da la batería completa solo cuando la batería está entregando, es decir, cuando `inv_p_kw` pasó de 1 kW en alguna de las últimas 3 muestras (argumento rodante, ventana de 60 s). Si no, da como mucho 2 kW, y el límite queda en `grid_import_kw` + 2 (39 kW con la red en 37).
 
-Ese margen es la prueba de que la batería responde: con el auto tomando los 40 kW, el inversor pone unos 3 kW de batería para sostener la red en 37, y en la muestra siguiente el límite sube al completo. Vuelve al valor de arranque solo cuando ninguna de las últimas 3 muestras pasa de 1 kW (45 s con telemetría cada 15 s), para que el límite no salte si la batería queda rondando el umbral. Mientras el auto pide menos que `grid_import_kw`, la batería no entrega y el límite queda en el de arranque, que de todos modos no usa. En isla la batería es la única fuente: se ofrece completa, sin escalón. El margen (3 kW) y el umbral (1 kW) están fijos en el script.
+Ese margen es la prueba de que la batería responde: el cargador consume 1–2 kW más que su límite, así que con el auto tomando los 39 kW el inversor pone unos 3–4 kW de batería para sostener la red en 37, y en la muestra siguiente el límite sube al completo. La red queda en unos 40–41 kW durante el escalón. Vuelve al valor de arranque solo cuando ninguna de las últimas 3 muestras pasa de 1 kW (45 s con telemetría cada 15 s), para que el límite no salte si la batería queda rondando el umbral. Mientras el auto pide menos que `grid_import_kw`, la batería no entrega y el límite queda en el de arranque, que de todos modos no usa. En isla la batería es la única fuente: se ofrece completa, sin escalón. El margen (2 kW) y el umbral (1 kW) están fijos en el script.
+
+**Con la batería cargando.** Si cuando llega el auto la batería se está cargando, la red ya trae esa potencia, y el auto sumaría los 39 kW encima. Por eso, mientras la batería no entrega, a lo ofrecido se le resta lo que está cargando (la última muestra de `inv_p_kw`, si es negativa), y `bat_offer_kw` puede quedar negativo: con 10 kW de carga, 2 − 10 = −8, y el límite en 37 − 8 = 29. El auto arranca con eso y la red queda en unos 40–41. El inversor regula la red a 37, así que baja la carga lo justo para volver a 37; en la muestra siguiente lo ofrecido sube en lo que bajó la carga, y así hasta que la batería deja de cargar y empieza a entregar, y se ofrece completa. Cada paso es de unos 3–4 kW (el margen más el consumo extra del cargador), así que con 10 kW de carga lleva 3 o 4 muestras, alrededor de un minuto, con la red cerca de 40 todo el tiempo.
+
+Sin auto, el límite que ve EveMove baja mientras la batería carga (29 con 10 kW de carga) y sigue la rampa de carga: un POST más cada vez que cruza un kW entero. Con el SOC en el mínimo la descarga está en 0 y lo ofrecido es solo menos la carga: el límite sube a medida que el inversor deja de cargar, hasta `grid_import_kw`. El auto tiene prioridad sobre la recarga.
 
 Si la batería deja de entregar en medio de una carga (el inversor en falla o dormido), el límite vuelve al de arranque a los 45 s, y la red no queda sosteniendo el límite completo.
 
-El campo tiene 4 entradas: `inv_discharge_limit_a` y `bms_voltage_v` (telemetría, default 0), `off_grid` (atributo de cliente, default `false`) e `inv_p_kw` (rodante, sin default: sin muestras recientes, valor de arranque). Guarda `bat_offer_kw` solo cuando cambia y sin aviso a la cadena de reglas: lo único que lo usa es R3, que se recalcula cuando cambia.
+El campo tiene 4 entradas: `inv_discharge_limit_a` y `bms_voltage_v` (telemetría, default 0), `off_grid` (atributo de cliente, default `false`) e `inv_p_kw` (rodante, sin default: sin muestras recientes, valor de arranque sin resta). Guarda `bat_offer_kw` solo cuando cambia y sin aviso a la cadena de reglas: lo único que lo usa es R3, que se recalcula cuando cambia.
 
 **Por qué se calcula y no es un valor fijo.** `grid_import_kw` es un objetivo para el inversor, no un tope (arquitectura.md, 3.1). Si el cargador consume más de lo que la batería puede aportar, el inversor completa con la red y se pasa de `grid_import_kw`. Lo que la batería puede aportar cambia con el estado del BMS; un valor fijo tendría que ser el del peor caso y desaprovecharía la batería el resto del tiempo.
 
@@ -240,7 +244,8 @@ El campo tiene 4 entradas: `inv_discharge_limit_a` y `bms_voltage_v` (telemetrí
 | --- | --- | --- | --- |
 | Normal, BMS permite 90 A | 90 A | 29,9 kW | 60 (tope del cargador) |
 | Normal, BMS limita a 30 A | 30 A | 9,9 kW | 49 |
-| Normal, batería todavía sin entregar | 90 A | 3 kW (arranque) | 43 |
+| Normal, batería todavía sin entregar | 90 A | 2 kW (arranque) | 42 |
+| Normal, batería cargando a 10 kW, sin entregar | 90 A | 2 − 10 = −8 kW | 32 |
 | BMS inválido o SOC mínimo | 0 A | 0 | 40 |
 | Temperatura alta | — | — | 40 |
 | Isla, descarga recortada a 25 kW / 350 V | 71,4 A | 23,7 kW | 23 |

@@ -377,7 +377,7 @@ pio run -e esp32_readonly -t upload -t monitor
 - [ ] Las salidas coinciden con las de la parte 2 (E2 y E3) con los mismos atributos.
 - [ ] El inversor responde (`inverter: up`) y no cambia de estado: nadie le escribe.
 - [ ] En la telemetría del dispositivo aparecen `inv_charge_limit_a` e `inv_discharge_limit_a` con los mismos valores que `764 charge` y `763 discharge` de la línea `outputs` (en solo lectura se publican igual).
-- [ ] Si ya están cargados los campos calculados (thingsboard.md, 2.3), `evse_limit_kw` aparece en los atributos de servidor. Con `evse_mode` = `NORMAL`, 40 kW de red y la batería en 81 A a unos 350 V: 40 + 81 × 350 / 1000 × 0,95 = 66,9, limitado a **60 kW**, si la batería está entregando (`inv_p_kw` > 1 kW); si no, 40 + 3 = **43 kW** (arranque escalonado, thingsboard.md R3).
+- [ ] Si ya están cargados los campos calculados (thingsboard.md, 2.3), `evse_limit_kw` aparece en los atributos de servidor. Con `evse_mode` = `NORMAL`, 40 kW de red y la batería en 81 A a unos 350 V: 40 + 81 × 350 / 1000 × 0,95 = 66,9, limitado a **60 kW**, si la batería está entregando (`inv_p_kw` > 1 kW); si no, 40 + 2 = **42 kW**, menos lo que esté cargando la batería (arranque escalonado, thingsboard.md R3).
 
 ## F2. Secuencia de arranque
 
