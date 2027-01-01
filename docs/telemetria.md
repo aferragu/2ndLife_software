@@ -284,6 +284,17 @@ Regla: con todos los opcionales habilitados, el período no puede bajar de 10,4 
 
 *A confirmar con Sebastián:* si los opcionales se habilitan desde esta etapa. Con el período por defecto de 15 s y todos los opcionales quedan 10.320 data points por hora, dentro del límite. Los atributos de cliente no cuentan como telemetría, pero sí como mensajes, y se publican solo cuando cambian.
 
+**Pendiente: ritmo rápido solo para lo que usan las reglas.** Hoy todas las keys salen cada `telemetry_period_ms` (unos 7.200 data points por hora a 15 s, lo que se ve en ThingsBoard). Pero lo único que acciona en ThingsBoard son las reglas; el control térmico, las protecciones y los límites del inversor los resuelve el ESP32 con sus propias lecturas, y ThingsBoard solo le pasa los umbrales. El resto de la telemetría es monitoreo y puede ir más lento. Propuesta, para hacer junto con el próximo reflasheo (es un cambio de firmware):
+
+- **Rápido, cada `telemetry_period_ms`:** lo que leen los campos calculados.
+  - `grid_p_kw` e `inv_p_kw`: la potencia del cargador, la energía por tramo y el arranque escalonado. La energía por tramo necesita que las dos lleguen en el mismo mensaje, con la misma marca de tiempo.
+  - `inv_discharge_limit_a` y `bms_voltage_v`: la batería que cuenta R3 (*Batería ofrecida*).
+  - `bms_cell_v_max` y `bms_soc_pct`: la rampa de carga (R5), que también es control.
+  - `inv_fault`, `inv_alarm`, `bms_fault`, `bms_alarm` y `bms_protection`: las alarmas (R7). Cambian poco; otra opción es mandarlas solo cuando cambian.
+- **Lento, un período aparte (por ejemplo 60 s):** todo lo demás. Tensiones, corrientes y frecuencia de red; factor de potencia y potencia DC del inversor; corriente, SOH, celda mínima, temperaturas y corrientes máximas del BMS; límite de carga aplicado; temperatura y humedad del gabinete.
+
+Con ese reparto, los opcionales (sección 3) pueden pasar a ser fijos en el grupo lento: 11 keys rápidas a 15 s son 2.640 data points por hora, y las otras 32 (las 19 obligatorias que quedan más las 13 opcionales) a 60 s son 1.920, unos 4.600 en total contra los 7.200 de hoy. Para analizar un corte alcanza: la transición a isla y la vuelta quedan en los eventos con su hora exacta.
+
 ## 8. Migración desde el firmware actual
 
 ### 8.1 Keys de telemetría que cambian de nombre
