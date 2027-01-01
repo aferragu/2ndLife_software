@@ -191,9 +191,9 @@ Usa la detección de actividad de la plataforma: si pasa `inactivityTimeout` des
 
 El ESP32 hace lo simétrico de su lado: sin ThingsBoard, toma de la red `safe_ongrid_kw` (estados.md, máquina A).
 
-**Demora de detección:** hasta `inactivityTimeout` (60 s) más el intervalo de revisión de la plataforma (60 s), o sea hasta 2 minutos. Durante ese tiempo el cargador sigue con el último límite. El ESP32 entra en modo seguro antes, a los 30 s (`cloud_timeout_ms`), así que en ese intervalo la batería aporta la diferencia entre el límite del cargador y los 37 kW de red.
+**Demora de detección:** hasta `inactivityTimeout` (60 s) más el intervalo de revisión de la plataforma (60 s), o sea hasta 2 minutos. Durante ese tiempo el cargador sigue con el último límite. El ESP32 entra en modo seguro antes, a los 30 s (`cloud_timeout_ms`), así que en ese intervalo la batería aporta la diferencia entre el límite del cargador y los 36 kW de red.
 
-**Corte de red e internet a la vez (decidido: se acepta).** El ESP32 probablemente no llegue a publicar `off_grid = true`, y R3 usaría el límite con red (`safe_ongrid_kw`, 37 kW) en vez del de isla (25 kW). Se acepta así porque el cargador comparte la conexión a internet con el ESP32: sin internet, EveMove tampoco le llega, y el cargador queda con su propio límite sin conexión (R4). La batería la protege igual el límite local de descarga del ESP32 en isla (arquitectura.md, sección 4.2), que no depende de ThingsBoard.
+**Corte de red e internet a la vez (decidido: se acepta).** El ESP32 probablemente no llegue a publicar `off_grid = true`, y R3 usaría el límite con red (`safe_ongrid_kw`, 36 kW) en vez del de isla (25 kW). Se acepta así porque el cargador comparte la conexión a internet con el ESP32: sin internet, EveMove tampoco le llega, y el cargador queda con su propio límite sin conexión (R4). La batería la protege igual el límite local de descarga del ESP32 en isla (arquitectura.md, sección 4.2), que no depende de ThingsBoard.
 
 ### R3 — Límite del cargador
 
@@ -261,7 +261,7 @@ El campo tiene 4 entradas: `inv_discharge_limit_a` y `bms_voltage_v` (telemetrí
 | `evse_mode` | Atributo de servidor (R1) | `SAFE` |
 | `inv_shutdown`, `off_grid`, `prot_temp_high` | Atributos de cliente | `false` |
 | `inv_comm_ok` | Atributo de cliente | `true` |
-| `grid_import_kw`, `safe_ongrid_kw`, `safe_offgrid_kw` | Atributos compartidos | 37, 37, 25 |
+| `grid_import_kw`, `safe_ongrid_kw`, `safe_offgrid_kw` | Atributos compartidos | 36, 36, 25 |
 | `bat_offer_kw` | Atributo de servidor (*Batería ofrecida*) | 0 |
 | `evse_max_kw` | Atributo de servidor | 60 |
 
@@ -314,11 +314,11 @@ La rama del estado es toda TBEL, y desde ella solo corre JavaScript (el paso 3) 
 
 **Debug.** Con el debug activado, ThingsBoard guarda los metadatos del mensaje en los eventos de los nodos, y entre ellos el token. Sirve para probar, pero en producción hay que apagarlo.
 
-**Si EveMove no puede leer el valor** (ThingsBoard caído o sin respuesta), el cargador pasa a modo seguro: `safe_ongrid_kw`, 37 kW, por debajo de `grid_import_kw` (40 kW). Es lo simétrico de R1, que cubre la caída del ESP32 pero no la de ThingsBoard. Ese valor no cubre la isla, que pide 25 kW (`safe_offgrid_kw`): EveMove no sabe si estamos en isla, y si se cae ThingsBoard tampoco puede enterarse. En ese caso acota el daño el límite local de descarga del ESP32 en isla, como en R1.
+**Si EveMove no puede leer el valor** (ThingsBoard caído o sin respuesta), el cargador pasa a su valor fijo, que debería ser `safe_ongrid_kw` (36 kW). Es lo simétrico de R1, que cubre la caída del ESP32 pero no la de ThingsBoard. Ese valor no cubre la isla, que pide 25 kW (`safe_offgrid_kw`): EveMove no sabe si estamos en isla, y si se cae ThingsBoard tampoco puede enterarse. En ese caso acota el daño el límite local de descarga del ESP32 en isla, como en R1.
 
 *A confirmar con EveMove:*
 
-- Que el modo seguro sea 37 kW: es su valor fijo, y es al que volvieron cuando no podían leer el proxy. Falta que lo confirmen, y cuánto esperan antes de volver (se vieron 4 min).
+- Que bajen su valor fijo a 36 kW, como `safe_ongrid_kw` (hoy es 37, al que volvieron cuando no podían leer el proxy), y cuánto esperan antes de volver (se vieron 4 min).
 - Qué pasa si se corta internet en el sitio. Si el cargador comparte la conexión con el ESP32, EveMove pierde también el cargador, y el límite que aplica es el que el cargador tenga configurado localmente para operar sin conexión. Conviene que ese valor sea también un valor seguro.
 
 ### R5 — Rampa de corriente de carga
@@ -482,7 +482,7 @@ Cada valor por hora se guarda con la hora en que empieza el intervalo, y recién
 - **Autenticación de EveMove con JWT.** Hoy EveMove consulta el proxy con el usuario y la contraseña de un usuario de ThingsBoard de solo lectura. Acordar con ellos cómo lo hacen bien: login para obtener el JWT, renovación con el *refresh token* en lugar de guardar la contraseña en cada consulta, qué hacen si falla, y cómo se rota la contraseña sin cortar el servicio.
 - Eficiencia del inversor en *Batería ofrecida* (0,95, fija en el script), con Sebastián.
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
-- Con EveMove (R4): modo seguro de 37 kW si no pueden leer `maxPowerKw` y límite local del cargador sin conexión.
+- Con EveMove (R4): valor fijo de 36 kW si no pueden leer `maxPowerKw` (hoy 37) y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
 - **R3 con el inversor apagado:** si el inversor responde por Modbus pero no está andando (`inv_running` = false, por ejemplo dormido), R3 igual suma la batería al límite y le promete al cargador potencia que no hay. Tratar `inv_running` = false como la pérdida de comunicación (`safe_ongrid_kw`, 0 en isla).
 - **Energía por tramo:** al cargarlo, borrar a mano el campo viejo *Energías acumuladas* (el script no borra campos) y verificar con el debug que salga un tramo por mensaje del inversor, con valores coherentes con la potencia.

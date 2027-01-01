@@ -251,7 +251,7 @@ Cada 10 s el monitor muestra un bloque. Las líneas del control son estas:
 Sin `grid_import_kw` en el dispositivo:
 
 - [ ] `cloud STARTUP (safe mode 1)` aunque MQTT esté conectado.
-- [ ] `353 = -37.0 kW` (`safe_ongrid_kw`).
+- [ ] `353 = -36.0 kW` (`safe_ongrid_kw`).
 - [ ] En ThingsBoard, `sys_safe_mode = true`.
 
 Agregar el atributo compartido `grid_import_kw` = 40 (Integer o Double). En el ciclo siguiente:
@@ -274,7 +274,7 @@ Con el BMS válido (`bms invalid 0`):
 Apagar el WiFi (o el router) con el ESP32 andando:
 
 - [ ] Durante los primeros 30 s (`cloud_timeout_ms`) sigue `CONNECTED`.
-- [ ] Pasados los 30 s: `cloud NO_CLOUD (safe mode 1)` y `353 = -37.0 kW`.
+- [ ] Pasados los 30 s: `cloud NO_CLOUD (safe mode 1)` y `353 = -36.0 kW`.
 - [ ] Las demás líneas se siguen actualizando: el lazo no se traba.
 
 Volver a prender el WiFi:
@@ -411,7 +411,7 @@ Si la batería está llena (SOC 99 %), el BMS puede no aceptar carga: anotarlo y
 
 ## F5. Modo seguro
 
-- [ ] Apagar el WiFi más de 30 s: `cloud NO_CLOUD`, y el setpoint pasa a **−37 kW** (`safe_ongrid_kw`). El inversor sigue funcionando.
+- [ ] Apagar el WiFi más de 30 s: `cloud NO_CLOUD`, y el setpoint pasa a **−36 kW** (`safe_ongrid_kw`). El inversor sigue funcionando.
 - [ ] Volver a prender el WiFi: al llegar los atributos, el setpoint vuelve a −40 kW.
 
 ## F6. Apagado por protección y rearme
@@ -477,7 +477,7 @@ Con el firmware final y el cargador definitivo funcionando:
 - **F5, modo seguro**, con los valores finales de `safe_ongrid_kw` y `safe_offgrid_kw` (revisar el valor guardado en la placa, que en el banco había quedado en 30).
 - **F6, temperatura crítica:** apagado real, latch y rearme por RPC.
 - **F7, pérdida del BMS** con la batería cargando: la carga tiene que cortarse.
-- **F8, ESP32 desenchufado:** con "power off" (339 = 1) el inversor deja la batería, y la red sigue llegando al cargador por su bypass interno (STS; registros 655 y 767 de la tabla V2.0). Es el diseño buscado: el cargador sigue andando si falla la placa, a menor potencia. Verificar que en ese caso el límite le llegue al cargador: ThingsBoard ve el dispositivo inactivo, R1 pasa a SAFE, R3 calcula `safe_ongrid_kw` (37 kW) y R4 se lo manda a EveMove.
+- **F8, ESP32 desenchufado:** con "power off" (339 = 1) el inversor deja la batería, y la red sigue llegando al cargador por su bypass interno (STS; registros 655 y 767 de la tabla V2.0). Es el diseño buscado: el cargador sigue andando si falla la placa, a menor potencia. Verificar que en ese caso el límite le llegue al cargador: ThingsBoard ve el dispositivo inactivo, R1 pasa a SAFE, R3 calcula `safe_ongrid_kw` (36 kW) y R4 se lo manda a EveMove.
 - **F9, inversor caído:** desconectar el RS485 con todo andando.
 - **F10:** apagar y prender el inversor con el ESP32 andando, para ver que la configuración persiste.
 - **F11, isla:** cortar la red con el sistema andando y volverla; tiempos de conmutación, y qué pasa con la tensión si el cargador no baja la potencia a tiempo.
