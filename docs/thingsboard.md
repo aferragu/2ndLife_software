@@ -474,6 +474,12 @@ Cada valor por hora se guarda con la hora en que empieza el intervalo, y recién
 
 ## 5. Pendientes
 
+- **Credenciales después del aviso de seguridad de ThingsBoard (31/12).** Rotar lo que podría haberse leído de la cuenta:
+  - Token de la API de EveMove: pedido el 31/12. Cuando lo manden, confirmar que revocaron el viejo y cargar el nuevo a mano en `evemove_charge_box_token` (no con `tb_init_device.sh`, que pisa los atributos compartidos).
+  - Contraseña del usuario de EveMove en ThingsBoard: pedido el 31/12 que la cambien.
+  - Token del dispositivo proxy: nadie se conecta con él, así que se cambia en *Manage credentials* sin ningún efecto.
+  - Token del ESP32: cambiarlo en *Manage credentials* junto con el reflasheo de la placa con el token nuevo en `credentials.h`. Apenas se guarda, la placa queda desconectada (el cargador en modo seguro) hasta que tenga el firmware nuevo.
+- **Autenticación de EveMove con JWT.** Hoy EveMove consulta el proxy con el usuario y la contraseña de un usuario de ThingsBoard de solo lectura. Acordar con ellos cómo lo hacen bien: login para obtener el JWT, renovación con el *refresh token* en lugar de guardar la contraseña en cada consulta, qué hacen si falla, y cómo se rota la contraseña sin cortar el servicio.
 - Eficiencia del inversor en *Batería ofrecida* (0,95, fija en el script), con Sebastián.
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
 - Con EveMove (R4): modo seguro de 37 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
