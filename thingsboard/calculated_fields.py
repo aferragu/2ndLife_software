@@ -75,10 +75,12 @@ return {"charge_current_a": target};
 # Staged start: on grid, the full battery is offered only once the battery is
 # delivering (inv_p_kw above BAT_ENGAGED_KW in any of the last samples);
 # until then, at most BAT_START_KW. With the charger limited to
-# grid_import_kw + BAT_START_KW (it takes 1-2 kW more than its limit), a car
-# that takes it all makes the inverter put in a few kW to hold the grid at
-# grid_import_kw: that is the proof that the battery is awake and following,
-# and the next sample raises the limit. Without it, a limit raised to 60 kW
+# grid_import_kw + BAT_START_KW, a car that takes it all pushes the grid above
+# grid_import_kw, the inverter puts in battery to bring it back, and the next
+# sample raises the limit. The inverter's grid loop is slow (30-45 s to start
+# correcting a 4 kW error) and hardly corrects errors under 1 kW, so the
+# margin has to push past that even for a car that takes 1 kW less than its
+# limit (most take 2.5-3 kW more): 4 kW, with grid_import_kw at 36. Without it, a limit raised to 60 kW
 # is carried by the grid for one or two telemetry samples until the battery
 # comes in. Back to the start value only when none of the last samples is
 # above the threshold (45 s with 15 s telemetry), so a battery hovering near
@@ -98,7 +100,7 @@ return {"charge_current_a": target};
 # not rewritten with every small voltage change.
 BAT_EFFICIENCY = 0.95  # DC -> AC, to be confirmed with Sebastian
 BAT_ENGAGED_KW = 1.0
-BAT_START_KW = 2.0
+BAT_START_KW = 4.0
 BAT_SAMPLES = 3
 BAT_WINDOW_MS = 60000
 BAT_OFFER_SCRIPT = """\
@@ -322,19 +324,19 @@ FIELDS = [
         # samples, oldest first, 15 s apart.
         "tests": [
             # no car, or a small one: the start value
-            ({}, 2.0),
+            ({}, 4.0),
             # the battery came in: all of it
             ({"inv_p_kw": [(1000000, 0.0), (1015000, 0.0), (1030000, 4.0)]}, 29.9),
             # hovering near the threshold: still all of it
             ({"inv_p_kw": [(1000000, 4.0), (1015000, 0.5), (1030000, 0.5)]}, 29.9),
             # 45 s without the battery: back to the start value
-            ({"inv_p_kw": [(1000000, 0.5), (1015000, 0.5), (1030000, 0.5)]}, 2.0),
-            # charging at 10 kW: the grid already carries it, 2 - 10
-            ({"inv_p_kw": [(1000000, -10.0), (1015000, -10.0), (1030000, -10.0)]}, -8.0),
-            # a car came and the inverter cut the charge to 4 kW: 2 - 4
-            ({"inv_p_kw": [(1000000, -10.0), (1015000, -7.0), (1030000, -4.0)]}, -2.0),
-            # standby draw of the inverter: rounded down, 2 - 0.03
-            ({"inv_p_kw": [(1000000, -0.03), (1015000, -0.03), (1030000, -0.03)]}, 1.9),
+            ({"inv_p_kw": [(1000000, 0.5), (1015000, 0.5), (1030000, 0.5)]}, 4.0),
+            # charging at 10 kW: the grid already carries it, 4 - 10
+            ({"inv_p_kw": [(1000000, -10.0), (1015000, -10.0), (1030000, -10.0)]}, -6.0),
+            # a car came and the inverter cut the charge to 7 kW: 4 - 7
+            ({"inv_p_kw": [(1000000, -10.0), (1015000, -8.5), (1030000, -7.0)]}, -3.0),
+            # standby draw of the inverter: rounded down, 4 - 0.03
+            ({"inv_p_kw": [(1000000, -0.03), (1015000, -0.03), (1030000, -0.03)]}, 3.9),
             # island: all of it, no stage
             ({"off_grid": True}, 29.9),
             # island, discharge capped by the ESP32 at 25 kW / 350 V = 71.4 A:
@@ -381,9 +383,9 @@ FIELDS = [
             # 40 + 9.9 = 49.9 -> 49
             ({"bat_offer_kw": 9.9}, 49.0),
             # staged start: the battery is not delivering yet
-            ({"bat_offer_kw": 2.0}, 42.0),
-            # staged start with the battery charging at 10 kW: 40 + 2 - 10
-            ({"bat_offer_kw": -8.0}, 32.0),
+            ({"bat_offer_kw": 4.0}, 44.0),
+            # staged start with the battery charging at 10 kW: 40 + 4 - 10
+            ({"bat_offer_kw": -6.0}, 34.0),
             # island with a stale negative offer: never below 0
             ({"off_grid": True, "bat_offer_kw": -8.0}, 0.0),
             # BMS invalid or SOC floor: grid only
