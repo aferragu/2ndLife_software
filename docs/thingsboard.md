@@ -77,7 +77,7 @@ Pasos para dejar un sistema funcionando en una cuenta de ThingsBoard vacía (o e
 
 Después, en el perfil `Battery Backed Charger`, elegir `2ndLife EMS` como *Default rule chain*. Ojo con el límite de cadenas del plan (sección 3).
 
-**3. Dispositivo proxy de EveMove.** En *Devices*, crear **`2ndLife Proxy`** (puede quedar en el perfil por defecto). Su token de acceso es el que se le da a EveMove para leer `maxPowerKw` (R4). No hace falta cargarle nada: la regla escribe `maxPowerKw` en el primer envío.
+**3. Dispositivo proxy de EveMove.** En *Devices*, crear **`2ndLife Proxy`** (puede quedar en el perfil por defecto). EveMove lo lee con su propio usuario de ThingsBoard (R4): crear un grupo de dispositivos que tenga solo el proxy, y darle al usuario de EveMove acceso de solo lectura a ese grupo. No hace falta cargarle nada al proxy: la regla escribe `maxPowerKw` en el primer envío.
 
 **4. Dispositivo del equipo.** En *Devices*, crear el dispositivo con el perfil `Battery Backed Charger`. Anotar:
 
@@ -276,7 +276,9 @@ El campo tiene 4 entradas: `inv_discharge_limit_a` y `bms_voltage_v` (telemetrí
 El valor llega a EveMove por dos caminos:
 
 - **POST a la API de EveMove** cada vez que el valor cambia: nodo REST API Call con el cuerpo `{"chargeBoxId": …, "timestamp": …, "maxPowerKw": …}` (`timestamp` en ISO-8601) y el token en el encabezado `X-API-Key`. La URL, el identificador del cargador y el token son atributos de servidor del dispositivo (`evemove_api_url`, `evemove_charge_box_id`, `evemove_charge_box_token`, sección 2.1), no van escritos en la regla: un nodo *Originator attributes* los trae a los metadatos del mensaje, y el nodo REST los toma de ahí (el campo de URL acepta `${clave}` para metadatos y `$[clave]` para datos del mensaje). EveMove no tiene acceso a este dispositivo, así que no los ve.
-- **Dispositivo proxy** `2ndLife Proxy`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con el token de acceso del proxy: `GET /api/v1/<token del proxy>/attributes?sharedKeys=maxPowerKw`. Ese token no vence y solo da acceso al proxy.
+- **Dispositivo proxy** `2ndLife Proxy`, para que EveMove pueda consultar el valor en cualquier momento (GET) sin acceso al dispositivo real. La regla copia el valor al atributo compartido `maxPowerKw` del proxy, que no tiene otra cosa. La copia se hace con una relación desde el dispositivo real, *Change Originator* y *Save Attributes*. EveMove lo lee con un usuario propio de ThingsBoard, de solo lectura y con acceso solo a un grupo de dispositivos que tiene únicamente el proxy: se loguea (`POST /api/auth/login`) y consulta `GET /api/plugins/telemetry/DEVICE/<id del proxy>/values/attributes/SHARED_SCOPE?keys=maxPowerKw` con el JWT. El token de acceso del proxy no se usa.
+
+**Cómo lo usa EveMove.** Aplica cada POST en el momento. Además consulta el proxy cada minuto, aproximadamente, y regula según ese valor. Así el proxy es el respaldo del POST: si un POST se pierde, a más tardar en un minuto EveMove toma el valor correcto del proxy, y si los dos difieren, termina mandando el del proxy.
 
 **Nodos.** R4 es la cadena `2ndLife EveMove API`. En la cadena `2ndLife EMS`, la salida *Attributes Updated* del *Message Type Switch* va al nodo *To EveMove API*, que le pasa el mensaje. Por ahí entra el aviso de R3: cada vez que cambia `evse_limit_kw`, ThingsBoard manda a la cadena un mensaje de atributos actualizados con el valor nuevo, y en los metadatos el ámbito (`scope`) en que se guardó. También entran otros mensajes de atributos actualizados, por ejemplo cuando se cambia un atributo compartido a mano; el filtro los descarta.
 
@@ -317,7 +319,6 @@ La rama del estado es toda TBEL, y desde ella solo corre JavaScript (el paso 3) 
 *A confirmar con EveMove:*
 
 - Que el modo seguro sea 37 kW (su valor por defecto ya es 37).
-- Cada cuánto consultan el proxy; estiman que poco, se verifica en la prueba.
 - Qué pasa si se corta internet en el sitio. Si el cargador comparte la conexión con el ESP32, EveMove pierde también el cargador, y el límite que aplica es el que el cargador tenga configurado localmente para operar sin conexión. Conviene que ese valor sea también un valor seguro.
 
 ### R5 — Rampa de corriente de carga
@@ -481,7 +482,7 @@ Cada valor por hora se guarda con la hora en que empieza el intervalo, y recién
 - **Autenticación de EveMove con JWT.** Hoy EveMove consulta el proxy con el usuario y la contraseña de un usuario de ThingsBoard de solo lectura. Acordar con ellos cómo lo hacen bien: login para obtener el JWT, renovación con el *refresh token* en lugar de guardar la contraseña en cada consulta, qué hacen si falla, y cómo se rota la contraseña sin cortar el servicio.
 - Eficiencia del inversor en *Batería ofrecida* (0,95, fija en el script), con Sebastián.
 - Defaults de las entradas de R5 (`calculated_fields.py`): hoy los parámetros de la rampa y `charge_current_a` tienen default, así que R5 calcula aunque falten. Revisar si los de la rampa se sacan, para que R5 no calcule con valores que nadie cargó.
-- Con EveMove (R4): modo seguro de 37 kW si no pueden leer `maxPowerKw`, frecuencia de consulta y límite local del cargador sin conexión.
+- Con EveMove (R4): modo seguro de 37 kW si no pueden leer `maxPowerKw` y límite local del cargador sin conexión.
 - `V1` y `V2` según la hoja de datos de las celdas (R5).
 - **R3 con el inversor apagado:** si el inversor responde por Modbus pero no está andando (`inv_running` = false, por ejemplo dormido), R3 igual suma la batería al límite y le promete al cargador potencia que no hay. Tratar `inv_running` = false como la pérdida de comunicación (`safe_ongrid_kw`, 0 en isla).
 - **Energía por tramo:** al cargarlo, borrar a mano el campo viejo *Energías acumuladas* (el script no borra campos) y verificar con el debug que salga un tramo por mensaje del inversor, con valores coherentes con la potencia.
