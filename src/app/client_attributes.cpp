@@ -33,6 +33,19 @@ void client_attributes_update(const SystemState& s, uint32_t now_ms,
     attr_set_text(t, ClientAttr::SysConfigRejected, s.cloud.config_rejected);
     attr_set_number(t, ClientAttr::SysCanReinits, (float)s.can_reinits);
     attr_set_text(t, ClientAttr::SysResetReason, s.reset_reason);
+    // Grid connection settings: published once read (nothing until then).
+    const InverterGridConfig& g = inv.grid_config;
+    if (g.delay_ok) attr_set_number(t, ClientAttr::InvGridReconnectS, g.reconnect_delay_s);
+    if (g.protection_ok) {
+        attr_set_bool(t, ClientAttr::InvIslandDetection, g.island_detection);
+        attr_set_bool(t, ClientAttr::InvFvrt, g.fvrt);
+    }
+    if (g.limits_ok) {
+        attr_set_number(t, ClientAttr::InvReconnectVMaxPct, g.reconnect_v_max_pct);
+        attr_set_number(t, ClientAttr::InvReconnectVMinPct, g.reconnect_v_min_pct);
+        attr_set_number(t, ClientAttr::InvReconnectFMaxHz, g.reconnect_f_max_hz);
+        attr_set_number(t, ClientAttr::InvReconnectFMinHz, g.reconnect_f_min_hz);
+    }
 
     // Control: nothing until the first cycle.
     const ControlState& c = s.control;

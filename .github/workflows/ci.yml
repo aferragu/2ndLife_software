@@ -1,12 +1,14 @@
 name: CI
 
-# Runs on pull requests and on main, not on every push to a branch (with a
-# PR open that ran everything twice). Documentation-only changes are skipped.
+# Runs on main and on pull requests that are ready for review: a draft PR
+# runs nothing, and marking it ready runs everything once (then again on
+# each push while it stays ready). Documentation-only changes are skipped.
 on:
   push:
     branches: [main]
     paths-ignore: ["docs/**", "**.md"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore: ["docs/**", "**.md"]
 
 # A new push cancels the run still in progress for the same branch or PR.
@@ -17,6 +19,7 @@ concurrency:
 jobs:
   build:
     name: Build firmware (ESP32)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -45,6 +48,7 @@ jobs:
 
   test:
     name: Unit tests (host)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

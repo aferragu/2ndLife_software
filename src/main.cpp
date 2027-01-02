@@ -25,7 +25,6 @@
 #include "app/state.h"
 #include "drivers/can_mcp2515.h"
 #include "drivers/dht_io.h"
-#include "drivers/display.h"
 #include "drivers/modbus_io.h"
 #include "net/mqtt_client.h"
 #include "pins.h"
@@ -193,7 +192,6 @@ void setup() {
                   (unsigned)loaded);
 
     SPI.begin(pins::SPI_SCK, pins::SPI_MISO, pins::SPI_MOSI);
-    display_init();
     const bool can_ok = can_init(millis());
     Serial.printf("[can] MCP2515 %s\n", can_ok ? "ready" : "NOT ANSWERING");
     modbus_init();
@@ -232,7 +230,15 @@ void loop() {
         inverter_writes_update(writes, state);
         digitalWrite(pins::FAN_RELAY, state.control.outputs.fans_on ? HIGH : LOW);
         const EventSnapshot snapshot = event_snapshot();
-        if (have_snapshot) events_detect(last_snapshot, snapshot, event_log_text);
+        if (have_snapshot) {
+            events_detect(last_snapshot, snapshot, event_log_text);
+            // Why: the fault and grid bits (50-55) once, as an event.
+            const bool to_island = snapshot.grid == GridState::Island &&
+                                   last_snapshot.grid != GridState::Island;
+            const bool fault_on = snapshot.inv_up && last_snapshot.inv_up &&
+                                  snapshot.inv_fault && !last_snapshot.inv_fault;
+            if (to_island || fault_on) agenda_request(agenda, ModbusTask::InvFaults);
+        }
         last_snapshot = snapshot;
         have_snapshot = true;
     }
@@ -245,6 +251,20 @@ void loop() {
     if (inv.version[0] == '\0' && inv.version_attempts < VERSION_ATTEMPTS &&
         inv.health.ok_total > 0 && !inv.health.down) {
         agenda_request(agenda, ModbusTask::InvVersion);
+    }
+    // Grid connection settings, once; same attempts as the version. A
+    // register the inverter rejects is given up after those attempts.
+    if (inv.health.ok_total > 0 && !inv.health.down) {
+        const InverterGridConfig& g = inv.grid_config;
+        if (!g.delay_ok && inv.grid_config_attempts[0] < VERSION_ATTEMPTS) {
+            agenda_request(agenda, ModbusTask::InvGridDelay);
+        }
+        if (!g.protection_ok && inv.grid_config_attempts[1] < VERSION_ATTEMPTS) {
+            agenda_request(agenda, ModbusTask::InvGridProtection);
+        }
+        if (!g.limits_ok && inv.grid_config_attempts[2] < VERSION_ATTEMPTS) {
+            agenda_request(agenda, ModbusTask::InvReconnectLimits);
+        }
     }
     if (!net_connect_due(start)) {
         run_modbus_pass(state, agenda, writes, INVERTER_WRITES, millis());
@@ -259,7 +279,7 @@ void loop() {
     // 5. Network
     net_loop(millis());
 
-    // 6. Display: stage 7.
+    // 6. Display: not in the field firmware (branch firmware/pantalla).
 
     const uint32_t now = millis();
     if (now - last_report_ms >= REPORT_PERIOD_MS) {

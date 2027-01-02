@@ -7,12 +7,19 @@ uint32_t bit(ModbusTask t) { return 1UL << (uint8_t)t; }
 // Highest priority first.
 const ModbusTask PRIORITY[] = {
     ModbusTask::InvStatus, ModbusTask::InvCondition, ModbusTask::GasBlock,
-    ModbusTask::InvAc,     ModbusTask::InvDc,        ModbusTask::InvGrid,
-    ModbusTask::InvGridPower, ModbusTask::InvVersion,
+    ModbusTask::InvFaults, ModbusTask::InvAc,        ModbusTask::InvDc,
+    ModbusTask::InvGrid,   ModbusTask::InvGridPower, ModbusTask::InvVersion,
+    ModbusTask::InvGridDelay, ModbusTask::InvGridProtection,
+    ModbusTask::InvReconnectLimits,
 };
 
 const uint32_t INV_MEASUREMENTS = bit(ModbusTask::InvAc) | bit(ModbusTask::InvDc) |
                                   bit(ModbusTask::InvGrid) | bit(ModbusTask::InvGridPower);
+// One-off reads, dropped while the inverter is down (requested again later).
+const uint32_t INV_ONE_OFF = bit(ModbusTask::InvVersion) | bit(ModbusTask::InvFaults) |
+                             bit(ModbusTask::InvGridDelay) |
+                             bit(ModbusTask::InvGridProtection) |
+                             bit(ModbusTask::InvReconnectLimits);
 
 }  // namespace
 
@@ -28,8 +35,7 @@ void agenda_tick(ModbusAgenda& a, uint32_t now, const AgendaTimes& t,
 
     if (inverter_down) {
         // One attempt every inv_down_ms; no measurements until it answers again.
-        a.pending &= ~(INV_MEASUREMENTS | bit(ModbusTask::InvCondition) |
-                       bit(ModbusTask::InvVersion));
+        a.pending &= ~(INV_MEASUREMENTS | bit(ModbusTask::InvCondition) | INV_ONE_OFF);
     }
 
     const uint32_t inv_period = inverter_down ? t.inv_down_ms : t.inv_cycle_ms;

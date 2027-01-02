@@ -24,7 +24,7 @@ Cada vuelta del `loop()` hace, en este orden:
 | 3. Modbus | **Una sola** transacción con el inversor o con la alarma de gas, la siguiente de la agenda (sección 3) | Sí: hasta el timeout de ModbusMaster (2 s) si el equipo no responde |
 | 4. DHT | Si pasaron 3 s: lectura | Poco (decenas de ms) |
 | 5. Red | `mqtt.loop()`; si toca, publicar telemetría o atributos cambiados; si no hay conexión y toca, un intento de reconexión | Acotado: ver abajo |
-| 6. Pantalla | Si pasó 1 s: redibujar solo lo que cambió | Poco |
+| 6. Pantalla | Nada en el firmware de campo; en la rama `firmware/pantalla`, si pasó 1 s, redibujar solo lo que cambió | Poco |
 
 **Una sola espera por vuelta.** En una vuelta en la que se intenta reconectar MQTT no se hace la transacción Modbus (paso 3), y viceversa. Así las dos esperas posibles nunca se suman.
 
@@ -57,6 +57,8 @@ Las transacciones con el inversor y con la alarma de gas no se hacen todas junta
 2. Lectura de los registros 32 y 52, y la alarma de gas.
 3. Refresco de las escrituras que no cambiaron, cada una con su período.
 4. Cada `telemetry_period_ms`: lecturas de mediciones (bloques AC, DC, red) y, una vez, la versión.
+
+Lecturas a pedido, entre el paso 2 y las mediciones: los registros 50–55 (bits de falla y de estado de la red) cuando el sistema pasa a isla o se activa la marca de falla del registro 32, publicados como evento (telemetria.md, sección 3.6). Y una vez después de arrancar, con la versión, la configuración de conexión a la red: 786, 790–791 y 890–893 (atributos `inv_grid_*`, `inv_island_detection`, `inv_fvrt`, `inv_reconnect_*`). Un registro que el inversor rechace se abandona después de 3 intentos, como la versión.
 
 Las escrituras están en una tabla (`app/inverter_writes`, `logic/write_table`), en dos grupos:
 
@@ -179,7 +181,7 @@ Además, una lista de reglas de coherencia (por ejemplo `cool_off_c < cool_on_c`
 
 **Relés.** Solo los maneja el control. El relé de placas calefactoras no se configura (sección 9).
 
-**Pantalla.** Se redibuja cada 1 s y solo lo que cambió, para no ocupar el lazo. Contenido *a definir* (por ejemplo: estado de red, SOC, potencias, protección activa). El MCP2515 y la pantalla comparten el bus SPI con distinto CS; como los usa el mismo lazo, nunca acceden a la vez.
+**Pantalla.** En espera: el firmware de campo no la inicializa (plan, sección 13). En la rama `firmware/pantalla` se redibuja cada 1 s y solo lo que cambió, para no ocupar el lazo. Contenido *a definir* (por ejemplo: estado de red, SOC, potencias, protección activa). El MCP2515 y la pantalla comparten el bus SPI con distinto CS; como los usa el mismo lazo, nunca acceden a la vez.
 
 ## 8. Red
 
@@ -215,7 +217,7 @@ Los pines propuestos (21 y 32) están libres hoy; *a confirmar con el cableado*.
 ## 10. Arranque y watchdog
 
 1. Cargar parámetros de flash.
-2. Inicializar drivers y pantalla.
+2. Inicializar drivers.
 3. Entrar al lazo. La máquina A empieza en ARRANQUE (modo seguro), así que el ESP32 nunca opera con valores sin validar.
 4. Cuando el inversor responde por primera vez, la agenda escribe la configuración (`inv_cfg_*`, incluidos los timeouts de EMS y BMS).
 5. Cuando llegan los atributos de ThingsBoard, la máquina A pasa a CONECTADO.
@@ -257,9 +259,9 @@ Cada etapa es un PR que se puede probar por sí mismo.
 | **2. Lectura** | Lazo de la sección 2 con CAN, agenda de Modbus (solo lecturas), DHT, gas y watchdog; pines de la pantalla corregidos; medición de la duración de cada vuelta | En el banco, el estado se llena con datos frescos y válidos, y desconectar un periférico no hace que una vuelta supere 3 s |
 | **3. Red** | Telemetría con las keys nuevas, atributos de cliente por cambio, atributos compartidos validados, RPC | En ThingsBoard llegan las keys del contrato, dentro del presupuesto, y un valor fuera de rango se rechaza |
 | **4. Control en seco** | Máquinas A–E, protecciones y resolvedor con pruebas unitarias; el control calcula y muestra las salidas del inversor sin escribirlas; los ventiladores ya siguen al resolvedor | Las pruebas de escenarios pasan, y en el banco las salidas calculadas coinciden con lo esperado |
-| **5. Control activo** | Escrituras al inversor (tabla de escrituras, configuración), entorno `esp32_readonly` | Las verificaciones de equipo (lista abajo) están hechas |
-| **6. ThingsBoard** | Reglas R1–R7 y dashboards de thingsboard.md | Las reglas y alarmas responden a los atributos del ESP32, y los dashboards muestran el estado |
-| **7. Pantalla** | Contenido de la pantalla, cuando esté instalada | Muestra el estado sin afectar el lazo |
+| **5. Control activo** | Escrituras al inversor (tabla de escrituras, configuración), entorno `esp32_readonly`; reglas, alarmas y dashboards de ThingsBoard (thingsboard.md) | Las verificaciones de equipo (lista abajo) están hechas, y las reglas y alarmas responden a los atributos del ESP32 |
+| **6. OTA** | Actualización del firmware desde ThingsBoard (paquete OTA del perfil, descarga por MQTT, checksum, la otra partición y reinicio), con rollback si la versión nueva no llega a conectarse | Se actualiza un ESP32 en el sitio sin tocarlo, y una versión que no conecta vuelve sola a la anterior |
+| **Pantalla (en espera)** | Páginas de la pantalla en su propio bus SPI, en la rama `firmware/pantalla`. Con todo visible en ThingsBoard, queda como opcional: el firmware de campo no inicializa la pantalla | Muestra el estado sin afectar el lazo |
 
 **Verificaciones de equipo (etapa 5)**, tomadas de los puntos *a verificar* de los demás documentos:
 

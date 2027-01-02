@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "drivers/dht_io.h"
+#include "app/event_log.h"
 #include "app/inverter_writes.h"
 #include "drivers/modbus_io.h"
 #include "logic/inverter_registers.h"
@@ -116,6 +117,41 @@ void run_modbus_task(ModbusTask task, SystemState& s, uint32_t now_ms) {
             }
             break;
         }
+
+        case ModbusTask::InvFaults: {
+            uint16_t f[reg::FAULTS_COUNT];
+            if (read_inverter(s, reg::FAULTS_START, reg::FAULTS_COUNT, f, "faults 50-55")) {
+                for (int i = 0; i < reg::FAULTS_COUNT; i++) inv.faults[i] = f[i];
+                inv.faults_rx_ms = now_ms;
+                char text[EVENT_TEXT_LEN];
+                inverter_format_faults(f, text, sizeof(text));
+                event_log("inverter %s", text);
+            }
+            break;
+        }
+
+        case ModbusTask::InvGridDelay:
+            inv.grid_config_attempts[0]++;
+            if (read_inverter(s, reg::GRID_RECONNECT_DELAY, 1, r, "register 786")) {
+                inverter_parse_reconnect_delay(r[0], inv.grid_config);
+            }
+            break;
+
+        case ModbusTask::InvGridProtection:
+            inv.grid_config_attempts[1]++;
+            if (read_inverter(s, reg::GRID_PROTECTION_START, reg::GRID_PROTECTION_COUNT, r,
+                              "registers 790-791")) {
+                inverter_parse_grid_protection(r, inv.grid_config);
+            }
+            break;
+
+        case ModbusTask::InvReconnectLimits:
+            inv.grid_config_attempts[2]++;
+            if (read_inverter(s, reg::RECONNECT_LIMITS_START, reg::RECONNECT_LIMITS_COUNT, r,
+                              "registers 890-893")) {
+                inverter_parse_reconnect_limits(r, inv.grid_config);
+            }
+            break;
 
         case ModbusTask::GasBlock: {
             uint16_t g[gas_reg::BLOCK_COUNT];

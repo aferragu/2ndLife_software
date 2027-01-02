@@ -5,7 +5,8 @@
 #     from src/app/params.cpp, and grid_import_kw at its operating value;
 #   - server attributes for the rules (inactivityTimeout, charge ramp,
 #     charger maximum);
-#   - optionally the EveMove API URL, and the credentials, asked for
+#   - optionally the EveMove URLs (POST of the limit, charger status) and
+#     the credentials, the credentials asked for
 #     without echo so they do not end up in the shell history;
 #   - optionally the PowerLimitProxy relation to the EveMove proxy device.
 #
@@ -49,12 +50,14 @@ tb_api POST "/api/plugins/telemetry/DEVICE/$DEV/attributes/SERVER_SCOPE" "$SERVE
 echo "  atributos de servidor: inactivityTimeout, V1, V2, I_MAX, I_MIN, charge_current_deadband_a, evse_max_kw"
 
 read -r -p "URL de la API de EveMove, evemove_api_url (Enter para no cambiarla): " URL
+read -r -p "URL del estado del cargador, evemove_status_url (Enter para no cambiarla): " STATUS_URL
 read -r -s -p "evemove_charge_box_id (Enter para no cambiarlo): " BOX; echo
 read -r -s -p "evemove_charge_box_token (Enter para no cambiarlo): " TOKEN; echo
-EVEMOVE=$(URL=$URL BOX=$BOX TOKEN=$TOKEN python3 -c '
+EVEMOVE=$(URL=$URL STATUS_URL=$STATUS_URL BOX=$BOX TOKEN=$TOKEN python3 -c '
 import json, os
 d = {}
 if os.environ["URL"]: d["evemove_api_url"] = os.environ["URL"]
+if os.environ["STATUS_URL"]: d["evemove_status_url"] = os.environ["STATUS_URL"]
 if os.environ["BOX"]: d["evemove_charge_box_id"] = os.environ["BOX"]
 if os.environ["TOKEN"]: d["evemove_charge_box_token"] = os.environ["TOKEN"]
 print(json.dumps(d))')

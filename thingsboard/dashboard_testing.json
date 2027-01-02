@@ -6419,9 +6419,8 @@
           "type": "deviceType",
           "resolveMultiple": false,
           "deviceTypes": [
-            "2ndLife EMS"
+            "Battery Backed Charger"
           ],
-          "deviceType": "2ndLife EMS",
           "deviceNameFilter": ""
         }
       },
@@ -6432,7 +6431,7 @@
           "type": "entityName",
           "resolveMultiple": false,
           "entityType": "DEVICE",
-          "entityNameFilter": "EVEmove_PowerLimit_Public"
+          "entityNameFilter": "2ndLife Proxy"
         }
       }
     },
@@ -6441,7 +6440,7 @@
       "selectedTab": 0,
       "realtime": {
         "realtimeType": 0,
-        "timewindowMs": 86400000
+        "timewindowMs": 3600000
       },
       "aggregation": {
         "type": "NONE",

@@ -11,7 +11,7 @@
     }
   },
   "metadata": {
-    "version": 39,
+    "version": 52,
     "firstNodeIndex": 0,
     "nodes": [
       {
@@ -86,11 +86,11 @@
       },
       {
         "type": "org.thingsboard.rule.engine.rest.TbRestApiCallNode",
-        "name": "Call EVEMOVE",
+        "name": "Notify EVEMOVE",
         "debugSettings": {
           "failuresEnabled": false,
           "allEnabled": false,
-          "allEnabledUntil": 1796342149426
+          "allEnabledUntil": 0
         },
         "singletonMode": false,
         "queueName": null,
@@ -121,8 +121,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 733,
-          "layoutY": 400
+          "layoutX": 1200,
+          "layoutY": 348
         }
       },
       {
@@ -139,8 +139,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1098,
-          "layoutY": 339
+          "layoutX": 1524,
+          "layoutY": 294
         }
       },
       {
@@ -161,8 +161,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1083,
-          "layoutY": 533
+          "layoutX": 1549,
+          "layoutY": 714
         }
       },
       {
@@ -273,8 +273,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1082,
-          "layoutY": 584
+          "layoutX": 1569,
+          "layoutY": 614
         }
       },
       {
@@ -292,8 +292,233 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 1104,
-          "layoutY": 390
+          "layoutX": 1540,
+          "layoutY": 373
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.debug.TbMsgGeneratorNode",
+        "name": "Consulta API status",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 2,
+        "configuration": {
+          "msgCount": 0,
+          "periodInSeconds": 180,
+          "scriptLang": "TBEL",
+          "jsScript": "var msg = { temp: 42, humidity: 77 };\nvar metadata = { data: 40 };\nvar msgType = \"POST_TELEMETRY_REQUEST\";\n\nreturn { msg: msg, metadata: metadata, msgType: msgType };",
+          "tbelScript": "return {msg: {}, metadata: {}, msgType: \"EVEMOVE_POLL\"};",
+          "originatorId": "f777bd80-ee75-11f1-9a44-493a121968cd",
+          "originatorType": "DEVICE"
+        },
+        "additionalInfo": {
+          "description": "Inicia consulta de estado a eve-move",
+          "layoutX": 96,
+          "layoutY": 946
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Agrego credenciales",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 1,
+        "configuration": {
+          "tellFailureIfAbsent": true,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "evemove_charge_box_id",
+            "evemove_charge_box_token",
+            "evemove_status_url",
+            "evse_limit_kw"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 339,
+          "layoutY": 947
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rest.TbRestApiCallNode",
+        "name": "Call EVEMOVE status",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 4,
+        "configuration": {
+          "restEndpointUrlPattern": "${ss_evemove_status_url}?chargeBoxId=${ss_evemove_charge_box_id}",
+          "requestMethod": "GET",
+          "parseToPlainText": false,
+          "ignoreRequestBody": false,
+          "requestBodyTemplate": null,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyHost": null,
+          "proxyPort": 0,
+          "proxyUser": null,
+          "proxyPassword": null,
+          "readTimeoutMs": "5000",
+          "maxParallelRequestsCount": "1",
+          "headers": {
+            "Content-Type": "application/json",
+            "X-API-Key": "${ss_evemove_charge_box_token}"
+          },
+          "credentials": {
+            "type": "anonymous"
+          },
+          "maxInMemoryBufferSizeInKb": 256,
+          "queryParams": []
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 645,
+          "layoutY": 946
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Recupero status",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "var enabled = 0.0;\nif (msg.enabledPowerKw != null) { enabled = msg.enabledPowerKw; }\nvar instant = 0.0;\nif (msg.instantPowerKw != null) { instant = msg.instantPowerKw; }\nvar session = 0.0;\nif (msg.energyDeliveredKwh != null) { session = msg.energyDeliveredKwh; }\nvar out = {\n    \"evemove_status\": msg.status,\n    \"evemove_enabled_kw\": enabled,\n    \"evemove_instant_kw\": instant,\n    \"evemove_session_kwh\": session\n};\nreturn {msg: out, metadata: {}, msgType: \"POST_ATTRIBUTES_REQUEST\"};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 924,
+          "layoutY": 945
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Guardo status",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1249,
+          "layoutY": 945
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "EveMove API Read Fail",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    delete metadata.prevAlarmDetails;\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    metadata.remove('prevAlarmDetails');\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "alarmType": "EveMove API Read Fail",
+          "severity": "WARNING",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToOwnerHierarchy": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 891,
+          "layoutY": 1063
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear EveMove API Read Fail",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    delete metadata.prevAlarmDetails;\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    //remove prevAlarmDetails from metadata\n    metadata.remove('prevAlarmDetails');\n    //now metadata is the same as it comes IN this rule node\n}\n\n\nreturn details;",
+          "alarmType": "EveMove API Read Fail"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1209,
+          "layoutY": 1058
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "EveMove distinto?",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg.temperature > 20;",
+          "tbelScript": "var lim = parseFloat(metadata.ss_evse_limit_kw);\nreturn msg.enabledPowerKw == null || Math.abs(msg.enabledPowerKw - lim) > 0.5;"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 881,
+          "layoutY": 855
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Pido reenvio",
+        "debugSettings": null,
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {\"evse_limit_kw\": parseFloat(metadata.ss_evse_limit_kw)}, metadata: {}, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1163,
+          "layoutY": 856
         }
       }
     ],
@@ -356,6 +581,56 @@
       {
         "fromIndex": 7,
         "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 12,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 13,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 16,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 16,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 17,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 18,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 14,
+        "toIndex": 15,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 18,
+        "toIndex": 19,
+        "type": "True"
+      },
+      {
+        "fromIndex": 19,
+        "toIndex": 2,
         "type": "Success"
       }
     ],

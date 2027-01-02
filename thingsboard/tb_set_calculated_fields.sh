@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Loads the calculated fields of docs/thingsboard.md (R3, the charger
-# limit; R5, the charge current ramp; the charger power and the energies
-# per hour) for the device profile of a 2ndLife device. They are defined in
+# limit; R5, the charge current ramp; the charger power, the energies per
+# hour and the energy per step) for the device profile of a 2ndLife device. They are defined in
 # calculated_fields.py.
 #
 # First it runs every script test case on ThingsBoard's own TBEL engine
@@ -38,12 +38,22 @@ while IFS=$'\t' read -r BODY EXPECTED KEY FIELD; do
 import json, os
 r = json.loads(os.environ["RESULT"])
 expected = json.loads(os.environ["EXPECTED"])
+def close(got, want):
+    return got is not None and abs(float(got) - want) < 1e-6
 if r.get("error"):
     print("error: " + r["error"])
 else:
-    got = json.loads(r["output"]).get(os.environ["KEY"])
-    print("ok" if got is not None and abs(float(got) - expected) < 1e-6
-          else "esperaba %s, dio %s" % (expected, r["output"]))')
+    out = json.loads(r["output"])
+    # Time series output: a list of {"ts", "values"}; empty = nothing written.
+    if isinstance(out, list):
+        out = out[0]["values"] if out else None
+    if expected is None:
+        good = out is None
+    elif isinstance(expected, dict):
+        good = out is not None and all(close(out.get(k), v) for k, v in expected.items())
+    else:
+        good = out is not None and close(out.get(os.environ["KEY"]), expected)
+    print("ok" if good else "esperaba %s, dio %s" % (expected, r["output"]))')
     COUNT=$((COUNT + 1))
     if [ "$CHECK" != ok ]; then
         echo "  prueba $COUNT de \"$FIELD\": $CHECK"

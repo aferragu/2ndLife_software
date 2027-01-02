@@ -6,3 +6,5 @@
 
 # Credenciales y datos sensibles
 include/credentials.h
+# Python
+__pycache__/
