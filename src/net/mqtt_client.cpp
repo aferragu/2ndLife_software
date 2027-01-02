@@ -75,8 +75,12 @@ uint32_t last_attributes_ms = 0;
 bool was_connected = false;
 uint32_t lost_ms = 0;  // when the connection was lost, for the reconnection event
 
-// Events published per pass, so a full queue does not delay the loop.
-constexpr size_t EVENTS_PER_PASS = 4;
+// One event message per pass. ThingsBoard stamps each one with its arrival
+// time in ms, and two with the same key and the same time are one data point:
+// the second overwrites the first. Passes are a few ms apart, so one per pass
+// gives each event its own time (on 1/1, four sent together after a boot lost
+// the boot event). A full queue (16) still empties in well under a second.
+constexpr size_t EVENTS_PER_PASS = 1;
 
 // RPC reboot: the restart waits so the response reaches ThingsBoard first.
 constexpr uint32_t REBOOT_DELAY_MS = 1000;
@@ -145,6 +149,7 @@ void publish_events(uint32_t now) {
         serializeJson(doc, payload, sizeof(payload));
         if (!mqtt.publish(TOPIC_TELEMETRY, payload)) return;
         q.lost = 0;
+        return;  // the events go from the next pass on, each with its own time
     }
     for (size_t i = 0; i < EVENTS_PER_PASS; i++) {
         const Event* e = event_queue_front(q);

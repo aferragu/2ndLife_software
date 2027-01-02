@@ -130,7 +130,7 @@ Se publican mientras las salidas del control están vigentes, es decir, con la m
 
 ### 3.6 Eventos
 
-Una key de texto, `sys_event`, que se publica sola, en un mensaje propio, cada vez que pasa algo. Es lo que mostraría el monitor serie, para verlo desde ThingsBoard sin conexión a la placa. ThingsBoard le pone la hora de llegada. Sin conexión, los eventos esperan en una cola de 16 (si se llena, se descartan los más viejos y después sale `events: N lost (queue full)`), y uno que sale más de 30 s después de pasar lleva al final cuánto hace que pasó: `(hace 45 s)`, `(hace 5 min)`, `(hace 3 h)`. Con el reloj interno del ESP32: un reinicio vacía la cola.
+Una key de texto, `sys_event`, que se publica sola, en un mensaje propio, cada vez que pasa algo. Es lo que mostraría el monitor serie, para verlo desde ThingsBoard sin conexión a la placa. ThingsBoard le pone la hora de llegada, en milisegundos; el ESP32 manda un evento por pasada del loop, así cada uno llega con su propia hora (dos con la misma hora son un solo dato, y el segundo pisa al primero). Sin conexión, los eventos esperan en una cola de 16 (si se llena, se descartan los más viejos y después sale `events: N lost (queue full)`), y uno que sale más de 30 s después de pasar lleva al final cuánto hace que pasó: `(hace 45 s)`, `(hace 5 min)`, `(hace 3 h)`. Con el reloj interno del ESP32: un reinicio vacía la cola.
 
 | Evento | Cuándo |
 | --- | --- |
